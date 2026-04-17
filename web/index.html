@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+  <!-- Aggressive no-cache for local dev iteration — WebView2 was serving
+       stale style.css/map.js across launches despite disk edits. Combined
+       with cache-bust query strings injected by overlay_app.py, guarantees
+       fresh asset loads on every launch. -->
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>Isle Overlay</title>
+
+  <!--
+    Leaflet 1.9.4 — self-hosted for offline use per R1 research.
+    Files live in web/vendor/. Verified 2026-04-16 against leafletjs.com.
+  -->
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!--
+    Top bar — row 1 holds the drag handle + opacity slider + action buttons +
+    a "Layers" dropdown trigger.  The layer menu itself is a Vulnona-style
+    hierarchical panel (collapsible <details> per section) popped below the
+    bar, so it does not permanently steal screen real estate.
+    Drag region: pywebview binds `.pywebview-drag-region` for OS-level drag.
+  -->
+  <div class="top-bar" id="top-bar">
+    <div class="drag-handle pywebview-drag-region" title="Drag to move overlay">
+      <span class="dot"></span>
+      <span class="grip" aria-hidden="true">&#x22EE;&#x22EE;</span>
+      <span class="title">Isle Overlay</span>
+      <span class="drag-hint">&nbsp;&mdash; drag to move</span>
+    </div>
+
+    <div class="controls" data-no-drag>
+      <label class="ctrl opacity" title="Window transparency — makes the entire overlay see-through so you can see the game behind it (true native Win32 alpha, not CSS)">
+        <span class="ctrl-label">Opacity</span>
+        <span class="slider-row">
+          <input type="range" id="opacity-slider" min="0.10" max="1.00" step="0.01" value="0.85">
+          <span class="ctrl-val" id="opacity-val">0.85</span>
+        </span>
+      </label>
+
+      <label class="ctrl map-alpha" title="Map transparency — fades only the basemap so you can see the game through it; controls and markers stay fully visible">
+        <span class="ctrl-label">Map</span>
+        <span class="slider-row">
+          <input type="range" id="map-alpha-slider" min="0.10" max="1.00" step="0.05" value="1.00">
+          <span class="ctrl-val" id="map-alpha-val">1.00</span>
+        </span>
+      </label>
+
+      <div class="ctrl actions">
+        <button type="button" id="btn-layers" class="btn-layers" title="Show/hide POI layer menu" aria-expanded="false">Layers &#x25BE;</button>
+        <button type="button" id="btn-attach" class="btn-attach" title="Attach overlay to The Isle window (follows it as you move/resize the game)" aria-pressed="false">Attach</button>
+        <button type="button" id="btn-recenter" title="Recenter on player (Ctrl+Alt+R)">Recenter</button>
+        <button type="button" id="btn-clear-loc" class="btn-clear-loc" title="Clear all live location data: breadcrumb trail, heading, current player marker, and every Shift+Click target pin. Map POIs + layer choices stay. Click twice to confirm.">Clear</button>
+        <button type="button" id="btn-hide" title="Hide/Show overlay (Ctrl+Alt+M)">Hide</button>
+        <button type="button" id="btn-compact" class="btn-compact" title="Collapse to compact toolbar (click again to expand)" aria-pressed="false">&#x2212;</button>
+        <button type="button" id="btn-close" class="btn-close" title="Close the overlay app (quits; your window position + layers are saved)">&#x2715;</button>
+      </div>
+    </div>
+  </div>
+
+  <!--
+    Layers popover — Vulnona-style hierarchical menu.
+    Each <details> is a collapsible group.  Each checkbox carries
+    data-layer="<categoryKey>" and is wired in map.js to toggle the
+    matching L.LayerGroup. The colour chip shows that category's rendering
+    tint so the palette is visible at a glance.
+    Hidden by default; opened via the "Layers" button.  Closes on outside-
+    click or Esc (wired in map.js).
+  -->
+  <aside id="layers-panel" class="layers-panel hidden" aria-label="POI layer toggles" role="dialog">
+    <header class="layers-panel-head">
+      <strong>Layers</strong>
+      <button type="button" id="btn-layers-close" class="lp-close" aria-label="Close layer panel">&times;</button>
+    </header>
+
+    <details class="lp-group" open>
+      <summary>Basic Data</summary>
+      <ul class="lp-list">
+        <li><label><input type="checkbox" class="layer-toggle" data-layer="sanctuaries" checked><span class="chip chip-sanctuaries"></span>Sanctuaries</label></li>
+        <li><label><input type="checkbox" class="layer-toggle" data-layer="migrations" checked><span class="chip chip-migrations"></span>Migrations</label></li>
+        <li><label><input type="checkbox" class="layer-toggle" data-layer="patrol_zones"><span class="chip chip-patrol_zones"></span>Patrol Zones</label></li>
+        <li><label><input type="checkbox" class="layer-toggle" data-layer="salt_licks" checked><span class="chip chip-salt_licks"></span>Food &amp; Items (Salt Licks)</label></li>
+        <li><label title='Wallows (a.k.a. Mud Pools) are the same in-game feature — mud pits where herbivores hold E to stop bleeding and clear scent trails. Our 23-entry list is manually curated and uncalibrated (placeholder coords), so this layer may render nothing until coords are filled in.'><input type="checkbox" class="layer-toggle" data-layer="wallows"><span class="chip chip-wallows"></span>Wallows / Mud Pools <span class="info-badge" aria-hidden="true">?</span></label></li>
+      </ul>
+    </details>
+
+    <details class="lp-group" open>
+      <summary>Map Data</summary>
+
+      <details class="lp-subgroup">
+        <summary>Area Map</summary>
+        <ul class="lp-list">
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="areas" checked><span class="chip chip-areas"></span>Area Names</label></li>
+        </ul>
+      </details>
+
+      <details class="lp-subgroup">
+        <summary>Drinking Water</summary>
+        <ul class="lp-list">
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="drinking_water_river_pond"><span class="chip chip-drinking_water_river_pond"></span>River / Pond</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="drinking_water_waterfall"><span class="chip chip-drinking_water_waterfall"></span>Waterfalls</label></li>
+        </ul>
+      </details>
+
+      <details class="lp-subgroup">
+        <summary>Locations</summary>
+        <ul class="lp-list">
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="landmarks_surface" checked><span class="chip chip-landmarks_surface"></span>Landmarks (surface)</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="landmarks_underwater"><span class="chip chip-landmarks_underwater"></span>Landmarks (underwater)</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="mountains"><span class="chip chip-mountains"></span>Mountains</label></li>
+          <li><label title="Target Pins — drop your own markers with Shift+Click on the map. Use for hunting blinds, mate meetups, or remembered kill sites. Pins persist across launches."><input type="checkbox" class="layer-toggle" data-layer="tp_points"><span class="chip chip-tp_points"></span>Target Pins <span class="info-badge" aria-hidden="true">?</span></label></li>
+        </ul>
+      </details>
+
+      <details class="lp-subgroup">
+        <summary>Cave</summary>
+        <ul class="lp-list">
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="caves_surface"><span class="chip chip-caves_surface"></span>Cave (surface)</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="caves_underwater"><span class="chip chip-caves_underwater"></span>Cave (underwater)</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="cave_exits_up"><span class="chip chip-cave_exits_up"></span>Exit &rarr; Upper</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="cave_exits_down"><span class="chip chip-cave_exits_down"></span>Exit &rarr; Lower</label></li>
+        </ul>
+      </details>
+
+      <details class="lp-subgroup">
+        <summary>Air Current</summary>
+        <ul class="lp-list">
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="air_currents"><span class="chip chip-air_currents"></span>&#x2794; Air Current</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="updrafts"><span class="chip chip-updrafts"></span>&#x21E7; Updraft</label></li>
+        </ul>
+      </details>
+
+      <details class="lp-subgroup">
+        <summary>Road</summary>
+        <ul class="lp-list">
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="roads"><span class="chip chip-roads"></span>Road</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="trails"><span class="chip chip-trails"></span>Trail</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="ditches"><span class="chip chip-ditches"></span>Ditch</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="hoists"><span class="chip chip-hoists"></span>Hoist</label></li>
+        </ul>
+      </details>
+    </details>
+
+    <!--
+      Food & Items (v4) — 49 categories:
+        * 9 group-toggle checkboxes (data-layer="food_terrestrial_prey", etc.)
+          multiplex via map.js onto all species in that group.
+        * 39 individual-species checkboxes in a nested collapsed subgroup.
+        * 1 "foods_all" global multiplex.
+      Every data-layer attribute matches a key in pois.json, so the test
+      contract sees every one registered.
+    -->
+    <details class="lp-group">
+      <summary>Food &amp; Items</summary>
+
+      <details class="lp-subgroup" open>
+        <summary>Group quick toggles</summary>
+        <ul class="lp-list">
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="foods_all"><span class="chip chip-foods_all"></span>All Food</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_terrestrial_prey"><span class="chip chip-food_terrestrial_prey"></span>Terrestrial Prey</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_aquatic"><span class="chip chip-food_aquatic"></span>Aquatic</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_fruits"><span class="chip chip-food_fruits"></span>Fruits</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_nuts"><span class="chip chip-food_nuts"></span>Nuts</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_vegetables"><span class="chip chip-food_vegetables"></span>Vegetables</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_flowers"><span class="chip chip-food_flowers"></span>Flowers</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_other_plants"><span class="chip chip-food_other_plants"></span>Other Plants</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_mushrooms"><span class="chip chip-food_mushrooms"></span>Mushrooms</label></li>
+          <li><label><input type="checkbox" class="layer-toggle food-group-toggle" data-layer="food_earthworks"><span class="chip chip-food_earthworks"></span>Earthworks / Gastro</label></li>
+        </ul>
+      </details>
+
+      <details class="lp-subgroup">
+        <summary>Individual species</summary>
+        <ul class="lp-list">
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_boar"><span class="chip chip-food_boar"></span>Boar</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_chicken"><span class="chip chip-food_chicken"></span>Chicken</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_deer"><span class="chip chip-food_deer"></span>Deer</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_goat"><span class="chip chip-food_goat"></span>Goat</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_rabbit"><span class="chip chip-food_rabbit"></span>Rabbit</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_taco"><span class="chip chip-food_taco"></span>Taco</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_galli"><span class="chip chip-food_galli"></span>Gallimimus</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_fish"><span class="chip chip-food_fish"></span>Fish</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_crab"><span class="chip chip-food_crab"></span>Crab</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_frog"><span class="chip chip-food_frog"></span>Frog</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_turtle"><span class="chip chip-food_turtle"></span>Turtle</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_ash"><span class="chip chip-food_ash"></span>Ash</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_banana"><span class="chip chip-food_banana"></span>Banana</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_coconut"><span class="chip chip-food_coconut"></span>Coconut</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_jackfruit"><span class="chip chip-food_jackfruit"></span>Jackfruit</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_mango"><span class="chip chip-food_mango"></span>Mango</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_melon"><span class="chip chip-food_melon"></span>Melon</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_orange"><span class="chip chip-food_orange"></span>Orange</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_redcurrant"><span class="chip chip-food_redcurrant"></span>Redcurrant</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_papaya"><span class="chip chip-food_papaya"></span>Papaya</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_pumpkin"><span class="chip chip-food_pumpkin"></span>Pumpkin</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_brazilnuts"><span class="chip chip-food_brazilnuts"></span>Brazil Nuts</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_cashew"><span class="chip chip-food_cashew"></span>Cashew</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_potato"><span class="chip chip-food_potato"></span>Potato</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_radish"><span class="chip chip-food_radish"></span>Radish</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_fireweed"><span class="chip chip-food_fireweed"></span>Fireweed</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_marigold"><span class="chip chip-food_marigold"></span>Marigold</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_potatovine"><span class="chip chip-food_potatovine"></span>Potato Vine</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_sumac"><span class="chip chip-food_sumac"></span>Sumac</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_sunchoke"><span class="chip chip-food_sunchoke"></span>Sunchoke</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_trillium"><span class="chip chip-food_trillium"></span>Trillium</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_azureapol"><span class="chip chip-food_azureapol"></span>Azureapol</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_crimapol"><span class="chip chip-food_crimapol"></span>Crimapol</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_violetapol"><span class="chip chip-food_violetapol"></span>Violetapol</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_agave"><span class="chip chip-food_agave"></span>Agave</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_fiddlehead"><span class="chip chip-food_fiddlehead"></span>Fiddlehead</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_dulse"><span class="chip chip-food_dulse"></span>Dulse</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_chanterelle"><span class="chip chip-food_chanterelle"></span>Chanterelle</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_russula"><span class="chip chip-food_russula"></span>Russula</label></li>
+          <li><label><input type="checkbox" class="layer-toggle" data-layer="food_gastro"><span class="chip chip-food_gastro"></span>Gastroliths</label></li>
+        </ul>
+      </details>
+    </details>
+
+    <details class="lp-group">
+      <summary>Display</summary>
+      <ul class="lp-list">
+        <li><label><input type="checkbox" id="display-names" checked>Show POI names</label></li>
+        <li><label><input type="checkbox" id="display-coords">Show POI coords (hover)</label></li>
+        <li><label><input type="checkbox" id="display-backdrop">Label backdrop (pill)</label></li>
+        <li><label title="Show a fading breadcrumb trail of your last ~20 minutes of Copy Location pings, plus a heading cone inferred from your motion vector. The Isle doesn't transmit facing, so the cone goes idle when you stop moving."><input type="checkbox" id="trail-toggle" checked>Trail &amp; heading <span class="info-badge" aria-hidden="true">?</span></label></li>
+        <li class="trail-clear-row">
+          <button type="button" id="btn-clear-trail" class="btn-clear-trail" title="Clear the breadcrumb trail only. Target pins + current position stay.">Clear trail</button>
+          <button type="button" id="btn-clear-all" class="btn-clear-all" title="Wipe ALL live-location data: breadcrumb trail, heading, current player marker, and every Shift+Click target pin. Map POIs + layer choices are untouched.">Clear ALL</button>
+        </li>
+        <li class="food-mode-row" title="Precise = individual letter markers per spawn (default, deep-dive). Zones = one cluster polygon per food group (quick orientation). Both = zones as context + precise markers on top.">
+          <span class="food-mode-label">Food:</span>
+          <label class="food-mode-opt"><input type="radio" name="food-mode" value="precise" checked>Precise</label>
+          <label class="food-mode-opt"><input type="radio" name="food-mode" value="zones">Zones</label>
+          <label class="food-mode-opt"><input type="radio" name="food-mode" value="both">Both</label>
+        </li>
+        <li>
+          Backdrop intensity:
+          <label><input type="radio" name="backdrop-intensity" value="off" checked> Off</label>
+          <label><input type="radio" name="backdrop-intensity" value="soft"> Soft</label>
+          <label><input type="radio" name="backdrop-intensity" value="solid"> Solid</label>
+        </li>
+      </ul>
+    </details>
+
+    <footer class="layers-panel-foot">
+      <button type="button" id="btn-display-all" class="btn-display-all" title="HIGH LOAD — turn every layer ON">Display ALL</button>
+      <span class="lp-warn">HIGH LOAD</span>
+    </footer>
+  </aside>
+
+  <!--
+    Floating Legend panel (B1 v4).
+    Default state is COLLAPSED — a small "Legend" tab anchored bottom-right.
+    Clicking the tab swaps it for the full panel.  Header (×) closes back to
+    the tab.  The "Visible Now" section is injected dynamically by map.js and
+    updates live as layers toggle.  The grouped sections are skeletons; map.js
+    fills their <ul class="lp-list"> with .legend-row entries on first load.
+  -->
+  <button type="button" id="legend-tab" class="legend-tab" aria-expanded="false">Legend &#x25B4;</button>
+
+  <aside id="legend-panel" class="legend-panel hidden" aria-label="Map legend" role="complementary">
+    <header class="legend-head">
+      <strong>Legend</strong>
+      <span class="legend-head-actions">
+        <button type="button" id="legend-pin" title="Keep legend pinned" aria-pressed="false">&#x1F4CC;</button>
+        <button type="button" id="legend-close" title="Close legend">&times;</button>
+      </span>
+    </header>
+    <div class="legend-body" id="legend-body">
+      <details class="legend-section legend-visible-now" id="legend-sec-visible" open>
+        <summary>Visible Now <span id="legend-visible-count">(0)</span></summary>
+        <ul class="lp-list" id="legend-visible-list"></ul>
+      </details>
+      <details class="legend-section" data-legend-group="basic">
+        <summary>Basic Data</summary>
+        <ul class="lp-list" data-legend-list="basic"></ul>
+      </details>
+      <details class="legend-section" data-legend-group="locations">
+        <summary>Locations</summary>
+        <ul class="lp-list" data-legend-list="locations"></ul>
+      </details>
+      <details class="legend-section" data-legend-group="water">
+        <summary>Water</summary>
+        <ul class="lp-list" data-legend-list="water"></ul>
+      </details>
+      <details class="legend-section" data-legend-group="cave">
+        <summary>Cave</summary>
+        <ul class="lp-list" data-legend-list="cave"></ul>
+      </details>
+      <details class="legend-section" data-legend-group="roads">
+        <summary>Roads &amp; Air</summary>
+        <ul class="lp-list" data-legend-list="roads"></ul>
+      </details>
+      <details class="legend-section" data-legend-group="food">
+        <summary>Food &amp; Items</summary>
+        <ul class="lp-list" data-legend-list="food"></ul>
+      </details>
+    </div>
+    <footer class="legend-foot">
+      <button type="button" id="legend-show-all">Show all</button>
+      <button type="button" id="legend-hide-all">Hide all</button>
+    </footer>
+  </aside>
+
+  <!-- Full-window map container -->
+  <div id="map"></div>
+
+  <!-- Small corner notice if assets/gateway.png isn't present -->
+  <div id="map-notice" class="map-notice hidden">
+    Drop <code>gateway.png</code> (4096&times;4096) into <code>web/assets/</code> to enable the Gateway base map.
+  </div>
+
+  <!-- Bottom status strip — live coord readout + compass bearing -->
+  <div class="status-strip" id="status-strip">
+    <span class="st-dot" id="st-dot"></span>
+    <span class="st-text" id="st-text">Waiting for coords&hellip;</span>
+    <span class="st-sep">&middot;</span>
+    <span class="st-coords" id="st-coords">(no player fix yet)</span>
+    <span class="st-sep">&middot;</span>
+    <span class="st-bearing st-bearing-idle" id="st-bearing" title="Compass bearing inferred from motion (The Isle doesn't transmit facing)">&mdash;</span>
+  </div>
+
+  <!-- Resize grip — bottom-right corner. Frameless pywebview windows
+       hide the OS resize border, so we ship a visible grip that drags
+       the window size via pywebview.api.resize_window(w, h). -->
+  <div class="resize-grip" id="resize-grip" title="Drag to resize" aria-label="Resize window">
+    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+      <path d="M11 11 L11 7 M11 11 L7 11 M11 6 L6 11 M11 3 L3 11" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    </svg>
+  </div>
+
+  <!-- Leaflet + app logic. Defer so DOM is ready before map init. -->
+  <script src="vendor/leaflet.js"></script>
+  <script src="map.js" defer></script>
+</body>
+</html>

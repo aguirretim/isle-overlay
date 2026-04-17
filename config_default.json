@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "window":     { "w": 520, "h": 620, "x": null, "y": null },
+  "opacity":    0.85,
+  "map_alpha":  1.00,
+  "food_display_mode": "precise",
+  "compact_mode": false,
+  "attached": false,
+  "attach_fit": false,
+  "trail_enabled": true,
+  "hotkeys":    { "toggle": "ctrl+alt+m", "recenter": "ctrl+alt+r" },
+  "clipboard":  { "autostart": true, "poll_ms": 300 },
+  "layers":     { "sanctuaries": true, "wallows": true, "salt_licks": true, "migrations": true, "areas": true, "landmarks": true },
+  "calibration": {
+    "map_version": "Gateway_v0.21",
+    "source": "VulnonaMAP v4.22.10 (https://vulnona.com/game/map/)",
+    "unreal_to_simple_divisor": 1000,
+    "min_X": -607,
+    "max_X": 509,
+    "min_Y": -505,
+    "max_Y": 607,
+    "scale": 2.5,
+    "axis_X": "H",
+    "image_width_px": 7800,
+    "image_height_px": 7817,
+    "status": "calibrated-from-vulnona"
+  },
+  "map_image": "gateway.webp"
+}

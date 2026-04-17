@@ -1,0 +1,59 @@
+# ---------------------------------------------------------------------------
+# Basemap images — personal-use local downloads, NOT for redistribution.
+# The fetcher (scripts/fetch_vulnona_basemap.py) pulls these from vulnona.com
+# for local rendering only. Do not commit them to any public repo or bundle
+# them into a distributable.
+# ---------------------------------------------------------------------------
+web/assets/gateway.png
+web/assets/gateway.webp
+web/assets/gateway_thumb.png
+
+# ---------------------------------------------------------------------------
+# Cache-busted runtime HTML — regenerated on every overlay_app.py launch
+# with ?v=<mtime> query strings on local asset refs, so WebView2's cache
+# never serves stale style.css / map.js.
+# ---------------------------------------------------------------------------
+web/index.runtime.html
+
+# ---------------------------------------------------------------------------
+# Per-launch debug log — truncated on each run, contains Python + JS-side
+# diagnostics. Read this when the UI doesn't match what's on disk.
+# ---------------------------------------------------------------------------
+debug.log
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------------------
+# PyInstaller build artifacts
+# ---------------------------------------------------------------------------
+dist/
+build/
+*.spec~
+
+# ---------------------------------------------------------------------------
+# Per-user runtime state (pywebview / app config under %APPDATA%)
+# Kept for reference — Windows %APPDATA% is outside the repo so this is a
+# belt-and-suspenders entry for anyone who ever symlinks it into the tree.
+# ---------------------------------------------------------------------------
+%APPDATA%/
+*.local.json
+
+# ---------------------------------------------------------------------------
+# Editor / OS noise
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

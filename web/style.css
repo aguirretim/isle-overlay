@@ -1,0 +1,2077 @@
+/* ============================================================
+   Isle Overlay — dark forest theme
+   Palette roots:
+     --forest:#1a2e1a;  --dgreen:#2d5a27;
+     --lime:#7ecf4a;    --amber:#d4a017;
+
+   22-category POI palette — organised in 5 hue families:
+     amber/gold  — sanctuaries, areas, hoists
+     lime/green  — migrations, patrol_zones, cave_exits_up
+     cyan/blue   — salt_licks, river_pond, waterfall, caves_underwater,
+                   landmarks_underwater
+     brown/mud   — wallows, mud_pools
+     slate/tan   — mountains, caves_surface, roads, trails, ditches
+     magenta     — tp_points
+     white-α     — air_currents, updrafts, landmarks_surface text
+     red         — cave_exits_down
+
+   v4 food-palette extension (49 new keys grouped in 9 families):
+     terrestrial_prey (orange-red) — boar/chicken/deer/goat/rabbit/taco
+     aquatic (cyan family)         — fish/crab/frog/turtle
+     fruits (yellow-orange)        — 10 fruit keys
+     nuts (muted brown)            — ash/brazil/cashew/coconut
+     vegetables (earthy olive)     — potato/radish/pumpkin
+     flowers (petal brights)       — 7 flower keys (each unique petal hue)
+     other_plants (muted green)    — agave/fiddlehead/sumac/dulse/potatovine
+     mushrooms (tan/red-cap)       — chanterelle/russula
+     earthworks (stone gray)       — gastro
+   Group aliases (food_*_prey etc.) share the group's hero color;
+   foods_all uses --amber as a neutral rollup colour.
+
+   Each category has a `.poi-marker.poi-marker-<key>` class for point
+   categories, a `.chip-<key>` class for the menu colour swatch, and
+   a `--cat-<key>` CSS custom prop declared on :root.
+
+   Body opacity defaults to 0.85; JS slider adjusts 0.30..1.00.
+   ============================================================ */
+
+:root {
+  --forest:  #1a2e1a;
+  --forest2: #0f1d0f;
+  --dgreen:  #2d5a27;
+  --dgreen2: #1e3d1a;
+  --lime:    #7ecf4a;
+  --lime-d:  #5aa030;
+  --amber:   #d4a017;
+  --amber-d: #a07c10;
+  --fg:      #e4efd8;
+  --muted:   #8ba57e;
+  --border:  #2d5a27;
+  --danger:  #ff4d4d;
+  --bg:      #0a140a;
+  --bg-panel: rgba(10, 20, 10, 0.82);
+  --bg-panel-hover: rgba(20, 40, 20, 0.92);
+
+  /* 22-category POI palette — see top-of-file comment for the design rationale */
+  --cat-sanctuaries:              #f5d061;  /* amber-gold */
+  --cat-migrations:               #7ecf4a;  /* lime */
+  --cat-patrol_zones:             #55c0a0;  /* light teal */
+  --cat-salt_licks:               #9ec5ff;  /* pale blue */
+  --cat-wallows:                  #9b6b3a;  /* mud brown */
+  --cat-areas:                    #ffd966;  /* brighter amber for big labels */
+  --cat-landmarks_surface:        #f2fae0;  /* near-white with faint green */
+  --cat-landmarks_underwater:     #8aa8bd;  /* muted blue-grey */
+  --cat-mountains:                #a7b0b8;  /* slate */
+  --cat-mud_pools:                #8a5a2a;  /* mud dark */
+  --cat-tp_points:                #e14db0;  /* magenta */
+  --cat-drinking_water_river_pond:#4aa8d0;  /* deep cyan */
+  --cat-drinking_water_waterfall: #8fd0e8;  /* pale cyan */
+  --cat-caves_surface:            #6b6b6b;  /* dark grey line */
+  --cat-caves_underwater:         #5a7a90;  /* blue-grey line */
+  --cat-cave_exits_up:            #9ef08a;  /* bright green chevron */
+  --cat-cave_exits_down:          #ff7d7d;  /* soft red chevron */
+  --cat-air_currents:             rgba(240,248,255,0.82);  /* near-white */
+  --cat-updrafts:                 rgba(240,248,255,0.82);
+  --cat-roads:                    #d7b57a;  /* solid tan */
+  --cat-trails:                   #b39560;  /* darker tan (dashed) */
+  --cat-ditches:                  #d4a017;  /* amber dotted */
+  --cat-hoists:                   #e8c048;  /* amber chevron */
+
+  /* --- v4 food palette (49 keys) --- */
+  /* Terrestrial prey — warm orange-red tones */
+  --cat-food_boar:                #d6884a;
+  --cat-food_chicken:             #e8905a;
+  --cat-food_deer:                #e69e5a;
+  --cat-food_goat:                #c47040;
+  --cat-food_rabbit:              #f0a868;
+  --cat-food_taco:                #d47c52;
+  --cat-food_galli:               #e4b06a;  /* Gallimimus — warm tan, prey family */
+  /* Aquatic — muted cyan variants */
+  --cat-food_fish:                #4ac5d0;
+  --cat-food_crab:                #5ad8c5;
+  --cat-food_frog:                #60b89a;
+  --cat-food_turtle:              #4aa8b8;
+  /* Fruits — warm yellow-orange tints */
+  --cat-food_ash:                 #c8a05a;
+  --cat-food_banana:              #f5d565;
+  --cat-food_coconut:             #c8b890;
+  --cat-food_jackfruit:           #d8b040;
+  --cat-food_mango:               #f5a040;
+  --cat-food_melon:               #9acf50;
+  --cat-food_orange:              #f08838;
+  --cat-food_redcurrant:          #d84c3c;
+  --cat-food_papaya:              #f0a868;
+  --cat-food_pumpkin:             #e07838;
+  /* Nuts — muted browns */
+  --cat-food_brazilnuts:          #7a5a2a;
+  --cat-food_cashew:              #966b3a;
+  /* Vegetables — earthy olive/orange */
+  --cat-food_potato:              #b09060;
+  --cat-food_radish:              #c06850;
+  /* Flowers — bright petal colors (each unique) */
+  --cat-food_fireweed:            #e04878;
+  --cat-food_marigold:            #f5b840;
+  --cat-food_sunchoke:            #f5d870;
+  --cat-food_trillium:            #f0f0f0;
+  --cat-food_azureapol:           #5a8cf0;
+  --cat-food_crimapol:            #d83848;
+  --cat-food_violetapol:          #a868d8;
+  /* Other plants — muted plant greens */
+  --cat-food_agave:               #7aa060;
+  --cat-food_fiddlehead:          #5a9850;
+  --cat-food_sumac:                #a85840;
+  --cat-food_dulse:                #4a7878;
+  --cat-food_potatovine:          #6ba060;
+  /* Mushrooms — tan + red-cap */
+  --cat-food_chanterelle:         #d4a868;
+  --cat-food_russula:             #c06060;
+  /* Earthworks / Gastroliths — stone gray */
+  --cat-food_gastro:              #9a9a9a;
+
+  /* Group aliases — share hero color of each group */
+  --cat-food_terrestrial_prey:    #d6884a;
+  --cat-food_aquatic:             #4ac5d0;
+  --cat-food_fruits:              #f0a868;
+  --cat-food_nuts:                #8a6b3a;
+  --cat-food_vegetables:          #b09060;
+  --cat-food_flowers:             #e04878;
+  --cat-food_other_plants:        #7aa060;
+  --cat-food_mushrooms:           #d4a868;
+  --cat-food_earthworks:          #9a9a9a;
+  --cat-foods_all:                #d4a017;
+
+  /* Per-category label text colors (B1 clarity pass — text echoes chip) */
+  --label-mountain:   #c8d0d8;
+  --label-water:      #9dd4e8;
+  --label-cave:       #9aa6b0;
+  --label-road:       #d7b57a;
+
+  /* ============================================================
+     AREA-LABEL TIER PALETTE (A1 Typographer pass)
+     Five tiers mirror Vulnona's text-class taxonomy:
+       text.area        → --area-major   (titles)
+       text.area sub    → --area-sub     (compound names)
+       text.water       → --area-water   (bays, pools)
+       text.land.mt     → --area-mountain (highlands, ridges)
+       text.area coast  → --area-coastal (capes, beaches)
+     Sizes + strokes live on each .poi-label-area-<tier> rule below.
+     Classification happens in map.js :: classifyAreaTier().
+     ============================================================ */
+  --area-major:          #ffd966;   /* bright amber-gold — hero landmarks */
+  --area-major-stroke:   rgba(0,0,0,0.95);
+  --area-sub:            #f2c851;   /* paler amber — secondary rank */
+  --area-sub-stroke:     rgba(0,0,0,0.95);
+  --area-water:          #9dd4e8;   /* cartographic cyan — water bodies */
+  --area-water-stroke:   rgba(2,10,20,0.95);
+  --area-mountain:       #d0d4d8;   /* near-white slate — snowcap/rock */
+  --area-mountain-stroke:rgba(0,0,0,0.95);
+  --area-coastal:        #e8d888;   /* sand-gold — coast/beach/cape */
+  --area-coastal-stroke: rgba(0,0,0,0.95);
+
+  /* ============================================================
+     UI TEXT TOKENS (overlay chrome sweep)
+     One source of truth for top-bar, layer menu, legend, status
+     strip, and tooltip text. Replaces the scattered hex values
+     that drifted across previous passes.
+     ============================================================ */
+  --ui-heading:   var(--lime);    /* section headings, panel titles */
+  --ui-label:     var(--muted);   /* "Opacity" labels, small captions */
+  --ui-value:     var(--amber);   /* slider readouts, coord displays */
+  --ui-muted:     var(--muted);   /* timestamps, disabled rows */
+  --ui-item:      var(--fg);      /* checkbox row text */
+  --ui-subhead:   var(--lime);    /* Map Data subgroups (Area Map, Cave…) */
+}
+
+/* ---------- Reset / fullscreen ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  /* Match Vulnona's font stack (verified in vulnona_common.css.ref:5 —
+     `--font-family: Meiryo, Arial, sans-serif`).  Meiryo ships with every
+     Windows 10/11 install and is what gives Vulnona's area labels their
+     characteristic rounder, heavier look versus Segoe UI.  We also include
+     Meiryo UI ahead of Meiryo for slightly tighter UI text, then Vulnona's
+     exact fallback, then a broader cross-platform fallback. */
+  font-family: "Meiryo UI", "Meiryo", Arial, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  user-select: none;
+  opacity: 0.85;
+  transition: opacity 120ms linear;
+}
+
+#map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(ellipse at 30% 30%, #1d3a1a 0%, #0f1d0f 45%, #050a05 100%);
+  z-index: 1;
+}
+
+.leaflet-container {
+  background: transparent !important;
+  outline: none;
+  font-family: inherit;
+}
+.leaflet-container a { color: var(--lime); }
+.leaflet-control-attribution { display: none !important; }
+
+/* Push Leaflet's top-left zoom control DOWN so the top-bar doesn't cover
+   the +/- buttons. Top-bar itself lives at top:6px with ~40-50px height
+   (can wrap to a second row at 520px); 72px clears it at the default
+   single-row layout, 110px when it wraps. Using 96px as a middle ground
+   that works in both layouts without overlapping status strip below. */
+.leaflet-top.leaflet-left {
+  top: 96px !important;
+  left: 6px !important;
+}
+
+/* Compact the zoom control so it doesn't steal map real estate */
+.leaflet-control-zoom {
+  border: none !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.leaflet-control-zoom a {
+  background: var(--bg-panel) !important;
+  color: var(--lime) !important;
+  border: 1px solid var(--border) !important;
+  width: 26px !important;
+  height: 26px !important;
+  line-height: 26px !important;
+  font-size: 16px !important;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+.leaflet-control-zoom a:hover {
+  background: var(--bg-panel-hover) !important;
+  color: var(--amber) !important;
+}
+
+/* ---------- Top bar ---------- */
+.top-bar {
+  position: absolute;
+  top: 6px; left: 6px; right: 6px;
+  z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  row-gap: 6px;
+  padding: 6px 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+
+.drag-handle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: grab;
+  flex: 0 1 auto;
+  min-width: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  background: linear-gradient(90deg, rgba(126,207,74,0.10), rgba(126,207,74,0.02));
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+.drag-handle:hover {
+  background: linear-gradient(90deg, rgba(126,207,74,0.18), rgba(126,207,74,0.05));
+}
+.drag-handle:active { cursor: grabbing; }
+
+.drag-handle .dot {
+  display: inline-block;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 8px var(--lime);
+  flex-shrink: 0;
+}
+.drag-handle .grip {
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: -2px;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.drag-handle .title {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ui-heading);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.drag-handle .drag-hint {
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ctrl { display: flex; align-items: center; gap: 6px; }
+
+.ctrl.opacity,
+.ctrl.map-alpha {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.ctrl.opacity .slider-row,
+.ctrl.map-alpha .slider-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Map-transparency slider: visually distinguish with cyan thumb so user
+   can tell at a glance which slider does what (Opacity = lime window,
+   Map = cyan basemap). */
+.ctrl.map-alpha input[type="range"]::-webkit-slider-thumb {
+  background: #4aa8d0;
+  border-color: var(--forest);
+  box-shadow: 0 0 6px #4aa8d0;
+}
+.ctrl.map-alpha input[type="range"]::-moz-range-thumb {
+  background: #4aa8d0;
+  border-color: var(--forest);
+}
+.ctrl-label {
+  color: var(--ui-label);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.ctrl-val {
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-value);
+  min-width: 30px;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* ---------- Opacity slider ---------- */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 110px;
+  height: 4px;
+  background: var(--dgreen2);
+  border-radius: 4px;
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--lime);
+  border: 2px solid var(--forest);
+  box-shadow: 0 0 6px var(--lime);
+  cursor: pointer;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--lime);
+  border: 2px solid var(--forest);
+  cursor: pointer;
+}
+
+/* ---------- Buttons ----------
+   Shared treatment for Recenter/Hide/Legend-show-all/Hide-all/Layers.
+   Hover = brighten + lime border. Active = press-down + inversion. */
+button {
+  background: var(--dgreen2);
+  color: var(--ui-heading);
+  border: 1px solid var(--dgreen);
+  padding: 5px 12px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 120ms, color 120ms, border-color 120ms, transform 80ms;
+}
+button:hover {
+  background: var(--dgreen);
+  color: #fff;
+  border-color: var(--ui-heading);
+}
+button:active {
+  transform: translateY(1px);
+  background: var(--forest);
+}
+button:focus-visible { outline: 2px solid var(--ui-value); outline-offset: 1px; }
+
+.btn-layers[aria-expanded="true"] {
+  background: var(--dgreen);
+  color: var(--ui-value);
+  border-color: var(--ui-value);
+}
+
+/* ---------- Layers popover panel ---------- */
+.layers-panel {
+  position: absolute;
+  top: 58px;
+  right: 8px;
+  z-index: 1100;
+  width: 280px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 8px 10px 10px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.55);
+  color: var(--fg);
+}
+.layers-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 6px 2px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+.layers-panel-head strong {
+  color: var(--ui-heading);
+  letter-spacing: 0.05em;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.lp-close {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 4px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.lp-close:hover { color: var(--danger); background: transparent; border-color: transparent; }
+
+.lp-group, .lp-subgroup {
+  margin: 4px 0;
+}
+.lp-group > summary {
+  cursor: pointer;
+  padding: 4px 2px;
+  font-weight: 700;
+  color: var(--ui-heading);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  list-style: none;
+}
+.lp-group > summary::-webkit-details-marker { display: none; }
+.lp-group > summary::before {
+  content: "\25B8";
+  display: inline-block;
+  width: 12px;
+  font-size: 10px;
+  color: var(--muted);
+  transition: transform 120ms;
+}
+.lp-group[open] > summary::before { transform: rotate(90deg); }
+
+.lp-subgroup {
+  margin-left: 10px;
+}
+.lp-subgroup > summary {
+  cursor: pointer;
+  padding: 3px 2px;
+  font-weight: 600;
+  color: var(--ui-subhead);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  list-style: none;
+}
+.lp-subgroup > summary::-webkit-details-marker { display: none; }
+.lp-subgroup > summary::before {
+  content: "\25B8";
+  display: inline-block;
+  width: 11px;
+  font-size: 9px;
+  color: var(--muted);
+  transition: transform 120ms;
+}
+.lp-subgroup[open] > summary::before { transform: rotate(90deg); }
+
+.lp-list {
+  list-style: none;
+  margin: 2px 0 4px 0;
+  padding: 0 0 0 18px;
+}
+.lp-list li {
+  margin: 2px 0;
+}
+.lp-list label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ui-item);
+  padding: 2px 0;
+}
+.lp-list label:hover { color: var(--amber); }
+.lp-list input[type="checkbox"] {
+  accent-color: var(--lime);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.chip {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(0,0,0,0.4);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.08) inset;
+}
+
+/* Per-category chip fill — uses the --cat-* custom props declared on :root */
+.chip-sanctuaries              { background: var(--cat-sanctuaries); }
+.chip-migrations               { background: var(--cat-migrations); }
+.chip-patrol_zones             { background: var(--cat-patrol_zones); }
+.chip-salt_licks               { background: var(--cat-salt_licks); }
+.chip-wallows                  { background: var(--cat-wallows); }
+.chip-areas                    { background: var(--cat-areas); }
+.chip-landmarks_surface        { background: var(--cat-landmarks_surface); }
+.chip-landmarks_underwater     { background: var(--cat-landmarks_underwater); }
+.chip-mountains                { background: var(--cat-mountains); }
+.chip-mud_pools                { background: var(--cat-mud_pools); }
+.chip-tp_points                { background: var(--cat-tp_points); }
+.chip-drinking_water_river_pond{ background: var(--cat-drinking_water_river_pond); }
+.chip-drinking_water_waterfall { background: var(--cat-drinking_water_waterfall); }
+.chip-caves_surface            { background: var(--cat-caves_surface); }
+.chip-caves_underwater         { background: var(--cat-caves_underwater); }
+.chip-cave_exits_up            { background: var(--cat-cave_exits_up); }
+.chip-cave_exits_down          { background: var(--cat-cave_exits_down); }
+.chip-air_currents             { background: #e8f2ff; }
+.chip-updrafts                 { background: #e8f2ff; }
+.chip-roads                    { background: var(--cat-roads); }
+.chip-trails                   { background: var(--cat-trails); }
+.chip-ditches                  { background: var(--cat-ditches); }
+.chip-hoists                   { background: var(--cat-hoists); }
+
+/* v4 food chips */
+.chip-food_boar                { background: var(--cat-food_boar); }
+.chip-food_chicken             { background: var(--cat-food_chicken); }
+.chip-food_deer                { background: var(--cat-food_deer); }
+.chip-food_goat                { background: var(--cat-food_goat); }
+.chip-food_rabbit              { background: var(--cat-food_rabbit); }
+.chip-food_taco                { background: var(--cat-food_taco); }
+.chip-food_galli               { background: var(--cat-food_galli); }
+.chip-food_fish                { background: var(--cat-food_fish); }
+.chip-food_crab                { background: var(--cat-food_crab); }
+.chip-food_frog                { background: var(--cat-food_frog); }
+.chip-food_turtle              { background: var(--cat-food_turtle); }
+.chip-food_ash                 { background: var(--cat-food_ash); }
+.chip-food_banana              { background: var(--cat-food_banana); }
+.chip-food_coconut             { background: var(--cat-food_coconut); }
+.chip-food_jackfruit           { background: var(--cat-food_jackfruit); }
+.chip-food_mango               { background: var(--cat-food_mango); }
+.chip-food_melon               { background: var(--cat-food_melon); }
+.chip-food_orange              { background: var(--cat-food_orange); }
+.chip-food_redcurrant          { background: var(--cat-food_redcurrant); }
+.chip-food_papaya              { background: var(--cat-food_papaya); }
+.chip-food_pumpkin             { background: var(--cat-food_pumpkin); }
+.chip-food_brazilnuts          { background: var(--cat-food_brazilnuts); }
+.chip-food_cashew              { background: var(--cat-food_cashew); }
+.chip-food_potato              { background: var(--cat-food_potato); }
+.chip-food_radish              { background: var(--cat-food_radish); }
+.chip-food_fireweed            { background: var(--cat-food_fireweed); }
+.chip-food_marigold            { background: var(--cat-food_marigold); }
+.chip-food_potatovine          { background: var(--cat-food_potatovine); }
+.chip-food_sumac               { background: var(--cat-food_sumac); }
+.chip-food_sunchoke            { background: var(--cat-food_sunchoke); }
+.chip-food_trillium            { background: var(--cat-food_trillium); }
+.chip-food_azureapol           { background: var(--cat-food_azureapol); }
+.chip-food_crimapol            { background: var(--cat-food_crimapol); }
+.chip-food_violetapol          { background: var(--cat-food_violetapol); }
+.chip-food_agave               { background: var(--cat-food_agave); }
+.chip-food_fiddlehead          { background: var(--cat-food_fiddlehead); }
+.chip-food_dulse               { background: var(--cat-food_dulse); }
+.chip-food_chanterelle         { background: var(--cat-food_chanterelle); }
+.chip-food_russula             { background: var(--cat-food_russula); }
+.chip-food_gastro              { background: var(--cat-food_gastro); }
+
+/* Group-alias chips */
+.chip-food_terrestrial_prey    { background: var(--cat-food_terrestrial_prey); }
+.chip-food_aquatic             { background: var(--cat-food_aquatic); }
+.chip-food_fruits              { background: var(--cat-food_fruits); }
+.chip-food_nuts                { background: var(--cat-food_nuts); }
+.chip-food_vegetables          { background: var(--cat-food_vegetables); }
+.chip-food_flowers             { background: var(--cat-food_flowers); }
+.chip-food_other_plants        { background: var(--cat-food_other_plants); }
+.chip-food_mushrooms           { background: var(--cat-food_mushrooms); }
+.chip-food_earthworks          { background: var(--cat-food_earthworks); }
+.chip-foods_all                { background: var(--cat-foods_all); }
+
+.layers-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.btn-display-all {
+  flex: 1 1 auto;
+  background: var(--dgreen2);
+  color: var(--amber);
+  border-color: var(--amber-d);
+}
+.btn-display-all:hover {
+  background: var(--amber-d);
+  color: #fff;
+  border-color: var(--amber);
+}
+
+/* Compact-mode collapse / expand button — sits in the top-bar actions
+   cluster alongside Recenter / Hide. Square-ish, minimal visual weight. */
+.btn-compact {
+  padding: 5px 9px;
+  min-width: 28px;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/* Close-app button — destructive action, red hover to telegraph
+   "this quits the overlay". Matches .btn-compact's square-ish footprint. */
+.btn-close {
+  padding: 5px 9px;
+  min-width: 28px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.btn-close:hover {
+  background: var(--danger);
+  color: #fff;
+  border-color: var(--danger);
+}
+
+/* Top-bar Clear button — nukes all live-location data (trail, heading,
+   player marker, Target Pins). Muted pink-red to signal "destructive
+   but reversible in-session." Two-click confirm armed state pulses amber. */
+.btn-clear-loc {
+  color: var(--player-pink-lt);
+  border-color: var(--player-pink-d);
+  background: transparent;
+}
+.btn-clear-loc:hover {
+  background: var(--player-pink-d);
+  color: #fff;
+  border-color: var(--player-pink);
+}
+.btn-clear-loc-armed {
+  background: var(--amber) !important;
+  color: #1a1200 !important;
+  border-color: var(--amber) !important;
+  animation: clear-pulse 0.6s ease-in-out 0s infinite;
+}
+
+/* Attach / Detach button — toggles overlay tracking of The Isle's
+   window position + size. When attached, button glows lime and label
+   becomes "Detach". When Attach fails (game not running) it briefly
+   flashes red. */
+.btn-attach[aria-pressed="true"] {
+  background: var(--lime-d);
+  color: #fff;
+  border-color: var(--lime);
+  box-shadow: 0 0 6px rgba(126, 207, 74, 0.45);
+}
+.btn-attach.btn-attach-failed {
+  background: var(--danger) !important;
+  color: #fff !important;
+  border-color: var(--danger) !important;
+  animation: attach-fail 0.4s ease-in-out 0s 2;
+}
+@keyframes attach-fail {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-2px); }
+  75%      { transform: translateX(2px); }
+}
+
+/* While attached to the game, visually signal that the drag handle
+   is locked (the Python follower will snap the window back). */
+body.attached-to-game .drag-handle {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+body.attached-to-game .drag-handle::after {
+  content: "🔒";
+  margin-left: 6px;
+  font-size: 10px;
+  opacity: 0.9;
+}
+body.attached-to-game #resize-grip {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ---------- Compact mode ----------
+   Whole-window collapse: Python resizes the pywebview window down to
+   ~340×46 px (just the toolbar strip). This CSS removes every panel /
+   the map / the resize grip / Leaflet controls so the thin window
+   shows only the drag handle + compact button.
+   Clicking the button again: Python resizes back, CSS inverts. */
+body.compact-mode {
+  overflow: hidden;
+  background: transparent;       /* no chrome outside the toolbar bar */
+}
+body.compact-mode #map,
+body.compact-mode #layers-panel,
+body.compact-mode #legend-panel,
+body.compact-mode #legend-tab,
+body.compact-mode #status-strip,
+body.compact-mode #map-notice,
+body.compact-mode #resize-grip,
+body.compact-mode .leaflet-top,
+body.compact-mode .leaflet-bottom {
+  display: none !important;
+}
+
+body.compact-mode .top-bar {
+  top: 0; left: 0; right: 0;
+  padding: 4px 6px;
+  gap: 6px;
+  border-radius: 0;              /* edge-to-edge in the tiny window */
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* Hide everything in the controls cluster EXCEPT the compact button */
+body.compact-mode .controls .ctrl.opacity,
+body.compact-mode .controls .ctrl.map-alpha,
+body.compact-mode .controls .ctrl.actions #btn-layers,
+body.compact-mode .controls .ctrl.actions #btn-recenter,
+body.compact-mode .controls .ctrl.actions #btn-hide {
+  display: none;
+}
+
+/* Drag handle tightens and drops the trailing hint so the compact bar
+   reads "⋮⋮ Isle Overlay" + the expand button. */
+body.compact-mode .drag-handle {
+  padding: 3px 8px;
+  flex: 1 1 auto;
+}
+body.compact-mode .drag-handle .drag-hint { display: none; }
+body.compact-mode .drag-handle .title {
+  font-size: 12px;
+}
+
+/* Compact button glows amber when pressed (= overlay IS compacted) */
+body.compact-mode .btn-compact {
+  background: var(--amber-d);
+  color: #fff;
+  border-color: var(--amber);
+}
+.lp-warn {
+  font-size: 9px;
+  color: var(--danger);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ============================================================
+   PLAYER VISUAL SYSTEM — dedicated hot-pink palette
+   ------------------------------------------------------------
+   Every other category on the map uses green, amber, cyan, or orange.
+   The player (dot + kite + trail + start) uses HOT PINK exclusively
+   so you never lose track of yourself inside a migration polygon
+   (lime) or a prey cluster (orange) or a sanctuary (amber). Maximum
+   distinct from every other palette family.
+     --player-pink:      #ff3dc0  (primary)
+     --player-pink-lt:   #ff8bde  (highlight / inner glow)
+     --player-pink-d:    #b01f8a  (shadow / outer ring)
+   ============================================================ */
+
+:root {
+  --player-pink:     #ff3dc0;
+  --player-pink-lt:  #ff8bde;
+  --player-pink-d:   #b01f8a;
+  --player-ink:      #1a0012;   /* dark navy-magenta for outlines */
+}
+
+/* ---------- Player dot — GPS puck style ---------- */
+.player-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%,
+    #ffffff 0%,
+    var(--player-pink-lt) 55%,
+    var(--player-pink) 100%);
+  border: 2px solid var(--player-ink);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.90),       /* white GPS-puck ring */
+    0 0 0 4px rgba(255, 61, 192, 0.40),        /* hot-pink glow */
+    0 0 14px 2px rgba(255, 61, 192, 0.65),     /* soft outer halo */
+    0 1px 3px rgba(0, 0, 0, 0.7);
+  position: relative;
+  z-index: 2;
+}
+.player-dot::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--player-pink);
+  opacity: 0.85;
+  animation: player-pulse 1.6s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes player-pulse {
+  0%   { transform: scale(0.85); opacity: 0.95; }
+  100% { transform: scale(2.6);  opacity: 0; }
+}
+
+.player-icon {
+  background: transparent;
+  border: none;
+  overflow: visible;
+}
+
+/* ---------- Heading kite — GPS nav arrow ----------
+   SVG kite-shape (wide front, narrow tail notch). Reads unambiguously
+   as "moving forward this way." Rotated via JS transform on the
+   .player-heading wrapper so the pivot stays at the dot center. */
+.player-icon .player-heading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0; height: 0;
+  transform: rotate(0deg);
+  transform-origin: center center;
+  pointer-events: none;
+  transition: transform 220ms ease-out, opacity 200ms linear;
+  z-index: 1;
+}
+.player-icon .player-kite {
+  position: absolute;
+  left: -18px;
+  top: -26px;
+  width: 36px;
+  height: 38px;
+  overflow: visible;
+}
+.player-icon .player-kite-shadow {
+  fill: var(--player-ink);
+  /* Offset the shadow path slightly for a sharper edge under the fill. */
+  transform: translate(0, 1.5px);
+  opacity: 0.85;
+}
+.player-icon .player-kite-fill {
+  fill: var(--player-pink);
+  stroke: #ffffff;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  filter:
+    drop-shadow(0 0 3px rgba(0, 0, 0, 0.70))
+    drop-shadow(0 0 8px rgba(255, 61, 192, 0.70));
+}
+
+/* ---------- Trail flow arrows ---------- */
+.trail-flow-arrow,
+.trail-start-marker {
+  background: transparent !important;
+  border: none !important;
+  overflow: visible;
+}
+.trail-flow-inner {
+  display: block;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--player-pink-lt);
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.95),
+    0 0 5px rgba(255, 61, 192, 0.70),
+    -1px -1px 0 rgba(0,0,0,0.85),
+     1px -1px 0 rgba(0,0,0,0.85),
+    -1px  1px 0 rgba(0,0,0,0.85),
+     1px  1px 0 rgba(0,0,0,0.85);
+  font-weight: 900;
+  user-select: none;
+  transform-origin: center center;
+}
+
+/* ---------- Trail START marker ---------- */
+.trail-start-dot {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 61, 192, 0.40);
+  border: 2px solid var(--player-pink-lt);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 6px rgba(255, 61, 192, 0.55);
+}
+.trail-start-label {
+  position: absolute;
+  left: 50%; bottom: -2px;
+  transform: translateX(-50%);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.10em;
+  color: var(--player-pink-lt);
+  text-shadow:
+    -1px -1px 0 rgba(0,0,0,0.95),
+     1px -1px 0 rgba(0,0,0,0.95),
+    -1px  1px 0 rgba(0,0,0,0.95),
+     1px  1px 0 rgba(0,0,0,0.95),
+     0   0   4px rgba(255, 61, 192, 0.55);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Trail polyline drop-shadow — override earlier green shadow */
+.leaflet-interactive.player-trail {
+  filter: drop-shadow(0 0 3px rgba(255, 61, 192, 0.45));
+}
+
+/* Compass bearing readout in status strip */
+.st-bearing {
+  color: var(--lime);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  min-width: 60px;
+}
+.st-bearing-idle {
+  color: var(--muted);
+  font-weight: 500;
+  opacity: 0.65;
+}
+
+/* Clear-all button — destructive, armed-state flashes amber to indicate
+   double-click-to-confirm before wiping pins. */
+.btn-clear-all {
+  background: var(--dgreen2);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  padding: 3px 10px;
+  font-size: 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-left: 4px;
+}
+.btn-clear-all:hover {
+  background: var(--danger);
+  color: #fff;
+}
+.btn-clear-all-armed {
+  background: var(--amber) !important;
+  color: #1a1200 !important;
+  border-color: var(--amber) !important;
+  animation: clear-pulse 0.6s ease-in-out 0s infinite;
+}
+@keyframes clear-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(212, 160, 23, 0); }
+  50%      { box-shadow: 0 0 8px 2px rgba(212, 160, 23, 0.55); }
+}
+
+/* Trail polyline — Leaflet sets stroke-opacity from JS per segment so
+   we only need the non-opacity bits here. The hot-pink trail drop-shadow
+   lives in the player-visual-system section above (line ~958). This
+   block is now a no-op placeholder kept for the original comment. */
+.leaflet-interactive.player-trail { /* handled above */ }
+
+/* Clear-trail button in the Display section */
+.trail-clear-row { padding: 2px 4px; }
+.btn-clear-trail {
+  background: var(--dgreen2);
+  color: var(--amber);
+  border: 1px solid var(--amber-d);
+  padding: 3px 10px;
+  font-size: 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.btn-clear-trail:hover {
+  background: var(--amber-d);
+  color: #fff;
+  border-color: var(--amber);
+}
+
+/* ---------- POI markers (per-category Unicode symbol via divIcon) ---------- */
+.poi-marker {
+  background: transparent !important;
+  border: none !important;
+  width: auto !important;
+  height: auto !important;
+  white-space: nowrap;
+}
+
+/* Inner <span> is absolutely positioned and translated so the glyph
+   centres on its world coord exactly.  paint-order + text-shadow gives
+   a hard black outline so coloured glyphs pop on bright basemap regions. */
+.poi-marker .poi-sym {
+  display: inline-block;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols", "Arial Unicode MS", sans-serif;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  user-select: none;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1.5px rgba(0,0,0,0.95);
+  text-shadow:
+    0 0 3px rgba(0,0,0,0.85),
+    0 1px 2px rgba(0,0,0,0.75);
+  font-size: 16px;
+}
+
+/* Per-category symbol colours + size tweaks */
+.poi-marker-sanctuaries           .poi-sym { color: var(--cat-sanctuaries); font-size: 18px; }
+.poi-marker-salt_licks            .poi-sym { color: var(--cat-salt_licks); font-size: 14px; }
+.poi-marker-wallows               .poi-sym { color: var(--cat-wallows); font-size: 15px; }
+.poi-marker-drinking_water_river_pond .poi-sym { color: var(--cat-drinking_water_river_pond); font-size: 14px; }
+.poi-marker-drinking_water_waterfall  .poi-sym { color: var(--cat-drinking_water_waterfall); font-size: 14px; }
+.poi-marker-mountains             .poi-sym { color: var(--cat-mountains); font-size: 18px; }
+.poi-marker-mud_pools             .poi-sym { color: var(--cat-mud_pools); font-size: 15px; }
+.poi-marker-tp_points             .poi-sym { color: var(--cat-tp_points); font-size: 16px; }
+/* Cave exits — larger chevrons with thick outline + glow so the entry /
+   exit points read cleanly against any basemap tint. Bright green UP,
+   soft red DOWN keeps directional semantics obvious. */
+.poi-marker-cave_exits_up         .poi-sym {
+  color: var(--cat-cave_exits_up);
+  font-size: 20px;
+  font-weight: 900;
+  -webkit-text-stroke: 2px rgba(0, 0, 0, 0.95);
+  filter: drop-shadow(0 0 3px rgba(158, 240, 138, 0.45));
+}
+.poi-marker-cave_exits_down       .poi-sym {
+  color: var(--cat-cave_exits_down);
+  font-size: 20px;
+  font-weight: 900;
+  -webkit-text-stroke: 2px rgba(0, 0, 0, 0.95);
+  filter: drop-shadow(0 0 3px rgba(255, 125, 125, 0.45));
+}
+.poi-marker-updrafts              .poi-sym { color: var(--cat-updrafts); font-size: 18px; -webkit-text-stroke-width: 1.2px; }
+.poi-marker-air_currents          .poi-sym { color: var(--cat-air_currents); font-size: 16px; -webkit-text-stroke-width: 1.2px; }
+.poi-marker-hoists                .poi-sym { color: var(--cat-hoists); font-size: 14px; }
+
+/* ----- v4 food markers (small abbreviation-style symbols) -----
+   Food glyphs are drawn with a stronger outline because the letterforms
+   are thin + frequently clustered.  Terrestrial prey uses letters, aquatic
+   uses distinct glyphs, plants/fruits use filled dots keyed by colour. */
+.poi-marker-food_boar       .poi-sym,
+.poi-marker-food_chicken    .poi-sym,
+.poi-marker-food_deer       .poi-sym,
+.poi-marker-food_goat       .poi-sym,
+.poi-marker-food_rabbit     .poi-sym,
+.poi-marker-food_taco       .poi-sym,
+.poi-marker-food_galli      .poi-sym {
+  font-size: 11px;
+  font-weight: 900;
+  -webkit-text-stroke: 2px rgba(0,0,0,0.95);
+}
+.poi-marker-food_boar       .poi-sym { color: var(--cat-food_boar); }
+.poi-marker-food_chicken    .poi-sym { color: var(--cat-food_chicken); }
+.poi-marker-food_deer       .poi-sym { color: var(--cat-food_deer); }
+.poi-marker-food_goat       .poi-sym { color: var(--cat-food_goat); }
+.poi-marker-food_rabbit     .poi-sym { color: var(--cat-food_rabbit); }
+.poi-marker-food_taco       .poi-sym { color: var(--cat-food_taco); }
+.poi-marker-food_galli      .poi-sym { color: var(--cat-food_galli); }
+
+.poi-marker-food_fish       .poi-sym { color: var(--cat-food_fish); font-size: 13px; }
+.poi-marker-food_crab       .poi-sym { color: var(--cat-food_crab); font-size: 11px; font-weight: 900; }
+.poi-marker-food_frog       .poi-sym { color: var(--cat-food_frog); font-size: 11px; font-weight: 900; }
+.poi-marker-food_turtle     .poi-sym { color: var(--cat-food_turtle); font-size: 13px; }
+
+/* Fruits — filled-dot ● tinted per species */
+.poi-marker-food_ash        .poi-sym { color: var(--cat-food_ash); font-size: 10px; }
+.poi-marker-food_banana     .poi-sym { color: var(--cat-food_banana); font-size: 10px; }
+.poi-marker-food_coconut    .poi-sym { color: var(--cat-food_coconut); font-size: 10px; }
+.poi-marker-food_jackfruit  .poi-sym { color: var(--cat-food_jackfruit); font-size: 10px; }
+.poi-marker-food_mango      .poi-sym { color: var(--cat-food_mango); font-size: 10px; }
+.poi-marker-food_melon      .poi-sym { color: var(--cat-food_melon); font-size: 10px; }
+.poi-marker-food_orange     .poi-sym { color: var(--cat-food_orange); font-size: 10px; }
+.poi-marker-food_redcurrant .poi-sym { color: var(--cat-food_redcurrant); font-size: 10px; }
+.poi-marker-food_papaya     .poi-sym { color: var(--cat-food_papaya); font-size: 10px; }
+.poi-marker-food_pumpkin    .poi-sym { color: var(--cat-food_pumpkin); font-size: 10px; }
+
+/* Nuts — diamond ◈ */
+.poi-marker-food_brazilnuts .poi-sym { color: var(--cat-food_brazilnuts); font-size: 12px; }
+.poi-marker-food_cashew     .poi-sym { color: var(--cat-food_cashew); font-size: 12px; }
+
+/* Vegetables — triangle ▼ */
+.poi-marker-food_potato     .poi-sym { color: var(--cat-food_potato); font-size: 11px; }
+.poi-marker-food_radish     .poi-sym { color: var(--cat-food_radish); font-size: 11px; }
+
+/* Flowers — ✿ glyph */
+.poi-marker-food_fireweed   .poi-sym { color: var(--cat-food_fireweed); font-size: 12px; }
+.poi-marker-food_marigold   .poi-sym { color: var(--cat-food_marigold); font-size: 12px; }
+.poi-marker-food_sunchoke   .poi-sym { color: var(--cat-food_sunchoke); font-size: 12px; }
+.poi-marker-food_trillium   .poi-sym { color: var(--cat-food_trillium); font-size: 12px; }
+.poi-marker-food_azureapol  .poi-sym { color: var(--cat-food_azureapol); font-size: 12px; }
+.poi-marker-food_crimapol   .poi-sym { color: var(--cat-food_crimapol); font-size: 12px; }
+.poi-marker-food_violetapol .poi-sym { color: var(--cat-food_violetapol); font-size: 12px; }
+
+/* Other plants — leaf glyph ❧ / plant glyph */
+.poi-marker-food_agave      .poi-sym { color: var(--cat-food_agave); font-size: 11px; }
+.poi-marker-food_fiddlehead .poi-sym { color: var(--cat-food_fiddlehead); font-size: 11px; }
+.poi-marker-food_sumac      .poi-sym { color: var(--cat-food_sumac); font-size: 11px; }
+.poi-marker-food_dulse      .poi-sym { color: var(--cat-food_dulse); font-size: 11px; }
+.poi-marker-food_potatovine .poi-sym { color: var(--cat-food_potatovine); font-size: 11px; }
+
+/* Mushrooms — ◎ */
+.poi-marker-food_chanterelle .poi-sym { color: var(--cat-food_chanterelle); font-size: 12px; }
+.poi-marker-food_russula     .poi-sym { color: var(--cat-food_russula); font-size: 12px; }
+
+/* Earthworks / Gastroliths — ■ */
+.poi-marker-food_gastro     .poi-sym { color: var(--cat-food_gastro); font-size: 10px; }
+
+/* ----- Generic area ellipse (semi-transparent ring + fill behind the symbol) -----
+   Drawn when a POI carries `radii`. Food spawns use subtle treatment; sanctuaries
+   use a much stronger one (see .sanctuary-zone below). */
+.leaflet-interactive.area-ellipse,
+.leaflet-interactive.food-area-ellipse {
+  stroke-opacity: 0.55;
+  fill-opacity:   0.12;
+  stroke-width:   1.2;
+}
+
+/* Sanctuary zones — prominent amber ring + softer fill, dashed stroke, and
+   a subtle animated pulse so the safe-zone boundary reads at a glance.
+   Sanctuaries ARE zones (radius ≈ 8-11 km on Gateway) — rendering them as
+   single points badly under-represents their game significance. */
+.leaflet-interactive.sanctuary-zone {
+  stroke-opacity: 0.90 !important;
+  fill-opacity:   0.22 !important;
+  stroke-width:   2.5  !important;
+  stroke-dasharray: 6 4;
+  filter: drop-shadow(0 0 6px rgba(245, 208, 97, 0.45));
+  animation: sanctuary-pulse 3.2s ease-in-out infinite;
+}
+
+@keyframes sanctuary-pulse {
+  0%, 100% { stroke-opacity: 0.90; fill-opacity: 0.22; }
+  50%      { stroke-opacity: 1.00; fill-opacity: 0.30; }
+}
+
+/* Migration zones — Elder objective ("visit 2 migration zones"). Large
+   zones (55-110 km radii) — no pulse (would be distracting at scale),
+   just a clear long-dash lime ring + soft fill. */
+.leaflet-interactive.migration-zone {
+  stroke-opacity: 0.80 !important;
+  fill-opacity:   0.16 !important;
+  stroke-width:   2.2  !important;
+  stroke-dasharray: 10 5;
+  filter: drop-shadow(0 0 4px rgba(126, 207, 74, 0.35));
+}
+
+/* Patrol zones — Elder objective ("visit 4 patrol zones"). Smaller
+   (~15 km radii) so subtler treatment — dotted teal ring. */
+.leaflet-interactive.patrol-zone {
+  stroke-opacity: 0.80 !important;
+  fill-opacity:   0.14 !important;
+  stroke-width:   2.0  !important;
+  stroke-dasharray: 2 3;
+  filter: drop-shadow(0 0 3px rgba(85, 192, 160, 0.35));
+}
+
+/* Small question-mark info badge next to layer labels that need explanation.
+   Hover-reveals the <label title> tooltip — native browser behavior. */
+.info-badge {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  line-height: 13px;
+  border-radius: 50%;
+  background: rgba(126, 207, 74, 0.18);
+  color: var(--lime);
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  border: 1px solid rgba(126, 207, 74, 0.40);
+  cursor: help;
+  margin-left: 4px;
+  opacity: 0.75;
+  transition: opacity 0.15s;
+}
+label:hover .info-badge { opacity: 1; }
+
+/* User-placed target pins — same magenta as Vulnona but with extra ping
+   to distinguish from imported tp_points (if Vulnona ever ships any).
+   Hover makes it obvious the pin is removable. */
+.poi-marker.user-pin {
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.poi-marker.user-pin:hover { transform: scale(1.25); }
+.poi-marker.user-pin .poi-sym {
+  color: var(--cat-tp_points);
+  filter: drop-shadow(0 0 4px var(--cat-tp_points));
+  font-size: 16px;
+  font-weight: 900;
+}
+
+/* Small-dot inner punch for the tiny point categories — a same-hue brighter
+   core behind the glyph so the marker pops even when the glyph is thin. */
+.poi-marker-salt_licks            .poi-sym::before,
+.poi-marker-drinking_water_waterfall .poi-sym::before {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+  opacity: 0.35;
+  z-index: -1;
+  filter: brightness(1.4);
+}
+
+/* ---------- Polyline categories (styled via layer-level options in JS) ----------
+   JS sets color/weight/dashArray when constructing L.polyline; nothing
+   to do in CSS for the line itself.  These rules style any path class
+   attribute we tag for debugging. */
+
+/* ---------- POI text labels (areas / landmarks_surface / landmarks_underwater) ---------- */
+.poi-label {
+  background: transparent;
+  border: none;
+  width: auto !important;
+  height: auto !important;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Universal text-outline baseline — B1 clarity v4.
+   Every POI label + tooltip-style label inherits this:
+     - 2.5px black stroke (up from 1.5px/2px/varied)
+     - paint-order: stroke fill  (keeps glyph edges crisp)
+     - 8-direction 1.5px black halo + ambient 6px / 12px blurred black
+   Pulled out into a shared .poi-label-text mixin so any future label
+   variant gets identical edge contrast. */
+.poi-label-text,
+.poi-label .poi-label-inner {
+  display: inline-block;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: inherit;
+  /* 700 matches Meiryo's native Bold weight — higher values (800/900)
+     trigger synthetic bolding on Meiryo which renders fuzzier.
+     Vulnona uses plain `bold` (=700) throughout (vulnona_main.css.ref
+     line 1170: `font: bold 40px/42px var(--font-family)`). */
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  user-select: none;
+  paint-order: stroke fill;
+  /* Sized for a 520px compact-overlay viewport; tier rules below override
+     with larger/smaller strokes per hierarchy. Smaller than the original
+     A1 pass because user feedback flagged labels as too big at full size. */
+  -webkit-text-stroke: 1.5px rgba(0,0,0,0.95);
+  text-shadow:
+    -1px -1px 0 rgba(0,0,0,0.95),
+     1px -1px 0 rgba(0,0,0,0.95),
+    -1px  1px 0 rgba(0,0,0,0.95),
+     1px  1px 0 rgba(0,0,0,0.95),
+     0   -1px 0 rgba(0,0,0,0.95),
+     0    1px 0 rgba(0,0,0,0.95),
+    -1px  0   0 rgba(0,0,0,0.95),
+     1px  0   0 rgba(0,0,0,0.95),
+     0 0 4px rgba(0,0,0,0.90),
+     0 0 8px rgba(0,0,0,0.50);
+}
+
+/* ============================================================
+   AREA LABEL TIERS (A1 Typographer pass)
+   ------------------------------------------------------------
+   Vulnona provenance (verified in research/vulnona_main.css.ref
+   and research/vulnona_panel.css.ref):
+
+     text.area       → main.css L1201-1209
+                       background:unset; letter-spacing:-0.5px;
+                       -webkit-text-stroke:7px var(--area-shadow);
+                       font: bold 40px/42px (scales with zoom).
+     text.water      → main.css L1210-1211  -webkit-text-stroke:8px
+     text.land       → main.css L1213-1215  -webkit-text-stroke:6px
+     text.small      → main.css L1172       --sR:0.75 (shrinks base)
+     text.large      → main.css L1177       --sR:1.25 (grows base)
+     text s / m / l  → main.css L1178-1190  nested size spans
+                       (24px / 32px / 48px bold)
+     .area-shadow    → panel.css  #fff (white-on-dark cartographic halo)
+     .area-ocean     → panel.css  --area-ocean-* (blue family)
+     .land-mt        → panel.css  #f88 (mountain-pink wayfinder)
+
+   Our 5 tiers map to Vulnona's taxonomy:
+     major   ← text.area.large   (hero regions, uppercase title)
+     sub     ← text.area (default scale, compound names)
+     water   ← text.water        (bays/pools, italic convention)
+     mountain← text.land + .mt variant (highland/ridge)
+     coastal ← text.area + coast class (cape/beach)
+
+   Tier-class is applied by renderLabelCategory() in map.js
+   via the classifyAreaTier() helper — keyword match on name.
+   ============================================================ */
+
+/* Backwards-compat: legacy .poi-label-area (plain, no tier) — kept so any
+   renderer that still emits only the old class survives.  Matches the
+   'sub' tier for graceful degradation. */
+.poi-label-area .poi-label-inner {
+  color: var(--area-sub);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  -webkit-text-stroke: 3px var(--area-sub-stroke);
+}
+
+/* Major region — title style: biggest, bold (Meiryo's native 700 weight),
+   uppercase, wide tracking. Mirrors Vulnona's `text.area` treatment
+   (vulnona_main.css.ref:1170 — `font: bold 40px/42px var(--font-family)`).
+   We're slightly smaller at 32px so labels don't overwhelm the smaller
+   overlay viewport, but the weight + tracking is authentically Meiryo. */
+.poi-label-area-major .poi-label-inner {
+  font-family: "Meiryo", "Meiryo UI", Arial, sans-serif;
+  color: var(--area-major);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  -webkit-text-stroke: 3px var(--area-major-stroke);
+}
+
+/* Sub-area — medium, compound names (Eastern Jungle, North Plains). */
+.poi-label-area-sub .poi-label-inner {
+  font-family: "Meiryo", "Meiryo UI", Arial, sans-serif;
+  color: var(--area-sub);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  -webkit-text-stroke: 2px var(--area-sub-stroke);
+}
+
+/* Water body — cyan italic, cartographic convention. */
+.poi-label-area-water .poi-label-inner {
+  font-family: "Meiryo", "Meiryo UI", Arial, sans-serif;
+  color: var(--area-water);
+  font-size: 12px;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  text-transform: none;
+  -webkit-text-stroke: 2px var(--area-water-stroke);
+}
+
+/* Mountain / highland — slate near-white. */
+.poi-label-area-mountain .poi-label-inner {
+  font-family: "Meiryo", "Meiryo UI", Arial, sans-serif;
+  color: var(--area-mountain);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  -webkit-text-stroke: 2.25px var(--area-mountain-stroke);
+}
+
+/* Coastal — sand-gold, slightly gentler treatment. */
+.poi-label-area-coastal .poi-label-inner {
+  color: var(--area-coastal);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: none;
+  -webkit-text-stroke: 1.75px var(--area-coastal-stroke);
+}
+
+.poi-label-land-surface .poi-label-inner {
+  color: var(--cat-landmarks_surface);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  opacity: 1;
+  -webkit-text-stroke: 2px rgba(0, 0, 0, 0.95);
+}
+
+/* Drinking water — named ponds/lakes/rivers painted as cyan italic text
+   labels on top of the basemap's water imagery. Matches Vulnona's
+   `text.water` convention (cyan #0df with ~8px white stroke). We use a
+   dark stroke for dark-theme contrast.
+
+   Base style — the `.poi-label-water-body` class is the shared surface
+   treatment (size, italic, stroke). Subtype classes below override ONLY
+   color + glyph so the hierarchy (lake > river > pond > puddle) reads
+   at a glance while staying in the same blue/cyan family for cohesion. */
+.poi-label-water-body .poi-label-inner {
+  color: var(--cat-drinking_water_river_pond);
+  font-size: 11px;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  opacity: 1;
+  -webkit-text-stroke: 2px rgba(2, 10, 20, 0.95);
+}
+
+/* --- Subtype palette (8 subtypes, all blue/cyan family) ---
+   Hierarchy by visual weight:
+     lake  > river  > pond  > marsh  > puddle  (freshwater scale)
+     waterfall, cave_water, specialty — distinct hues to call out
+   Classifier lives in map.js :: classifyWaterType(); subtype rules only
+   override the fields that actually differentiate (color, weight, glyph
+   prefix). Base style above still owns size/style/stroke. */
+
+.poi-label-water-lake .poi-label-inner {
+  color: #3a8fc4;                 /* deep lake blue — largest still water */
+  font-size: 12px;                /* slightly larger, lakes are prominent */
+  font-weight: 700;
+}
+.poi-label-water-lake .poi-label-inner::before {
+  content: "◉ "; opacity: 0.85;   /* filled bullseye — "body of water" */
+}
+
+.poi-label-water-river .poi-label-inner {
+  color: #5ec4e2;                 /* brighter flowing cyan */
+  font-weight: 700;
+}
+.poi-label-water-river .poi-label-inner::before {
+  content: "↝ "; opacity: 0.9;    /* wavy arrow — flowing water */
+}
+
+.poi-label-water-pond .poi-label-inner {
+  color: #7dbcd0;                 /* muted cyan — small still water */
+}
+.poi-label-water-pond .poi-label-inner::before {
+  content: "● "; opacity: 0.7;    /* small dot — a pond */
+}
+
+.poi-label-water-puddle .poi-label-inner {
+  color: #a8c4d4;                 /* pale washed-out */
+  font-size: 10px;                /* smaller — temporary, minor */
+  opacity: 0.85;
+}
+.poi-label-water-puddle .poi-label-inner::before {
+  content: "∙ "; opacity: 0.65;   /* tiny dot */
+}
+
+.poi-label-water-marsh .poi-label-inner {
+  color: #6ea898;                 /* greenish-teal — marshy/swamp water */
+}
+.poi-label-water-marsh .poi-label-inner::before {
+  content: "≈ "; opacity: 0.85;   /* double tilde — wetland/mud */
+}
+
+.poi-label-water-cave .poi-label-inner {
+  color: #6a8ca0;                 /* blue-grey — underground water */
+  font-style: italic;
+}
+.poi-label-water-cave .poi-label-inner::before {
+  content: "⌒ "; opacity: 0.85;   /* arch — cave/underground */
+}
+
+.poi-label-water-specialty .poi-label-inner {
+  color: #a0b8c8;                 /* pale specialty blue — Endorheic etc. */
+  font-style: italic;
+  opacity: 0.9;
+}
+.poi-label-water-specialty .poi-label-inner::before {
+  content: "◐ "; opacity: 0.75;   /* half-circle — specialty */
+}
+
+/* Waterfalls — bright cyan, ∼ prefix.  Override color above base. */
+.poi-label-water-waterfall .poi-label-inner {
+  color: var(--cat-drinking_water_waterfall);
+  font-weight: 700;
+}
+.poi-label-water-waterfall .poi-label-inner::before {
+  content: "∼ ";
+  opacity: 0.85;
+}
+
+/* Tunnels — landmarks whose name contains "tunnel" (Port Tunnel, Swamp
+   Tunnel on Gateway). Visually distinct from regular landmarks so the
+   player can tell at a glance this is a transit entrance, not just a
+   named point. Bright warm ochre + inline ⌒ arch glyph via the prefix
+   span injected by renderLabelCategory. */
+.poi-label-tunnel .poi-label-inner {
+  color: #e8c064;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  -webkit-text-stroke: 2px rgba(0, 0, 0, 0.95);
+  filter: drop-shadow(0 0 4px rgba(232, 192, 100, 0.40));
+}
+.poi-label-tunnel .tunnel-glyph {
+  display: inline-block;
+  color: #f5d880;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 0.9;
+  margin-right: 2px;
+  transform: translateY(1px);
+  /* Arch-shape ⌒ is the cleanest cartographic tunnel glyph in Unicode */
+}
+
+.poi-label-land-underwater .poi-label-inner {
+  color: var(--cat-landmarks_underwater);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  font-style: italic;
+  opacity: 0.95;
+  -webkit-text-stroke: 2.5px rgba(0, 0, 0, 0.95);
+}
+
+/* Per-category label text colors (B1 clarity v4):
+   mountain labels — slate
+   water (river/pond/waterfall) — cyan
+   cave labels — muted blue-grey
+   road labels — muted tan
+   All use the universal 2.5px stroke from .poi-label base rule. */
+.poi-label-mountain .poi-label-inner {
+  color: var(--label-mountain);
+  font-size: 12px;
+  font-weight: 700;
+}
+.poi-label-water .poi-label-inner {
+  color: var(--label-water);
+  font-size: 12px;
+  font-weight: 700;
+  font-style: italic;
+}
+.poi-label-cave .poi-label-inner {
+  color: var(--label-cave);
+  font-size: 12px;
+  font-weight: 700;
+}
+.poi-label-road .poi-label-inner {
+  color: var(--label-road);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Pill/chip BACKDROP mode — wraps labels in a semi-opaque dark pill.
+   Three intensities: off / soft / solid, driven by body classes.
+   Default (off): no pill, just outline.
+   Soft (.labels-backdrop): rgba(10,20,10,0.72) pill — existing behaviour.
+   Solid (.labels-backdrop-solid): rgba(5,10,5,0.88) pill + thin lime border
+   for extreme cases (bright terrain, many overlapping labels). */
+.leaflet-container.labels-backdrop .poi-label .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label .poi-label-inner {
+  background: rgba(10, 20, 10, 0.72);
+  padding: 1px 5px;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.55);
+}
+.leaflet-container.labels-backdrop-solid .poi-label .poi-label-inner {
+  background: rgba(5, 10, 5, 0.88);
+  border: 1px solid rgba(126, 207, 74, 0.35);
+  padding: 1px 5px;
+}
+.leaflet-container.labels-backdrop .poi-label-area .poi-label-inner,
+.leaflet-container.labels-backdrop .poi-label-area-major .poi-label-inner,
+.leaflet-container.labels-backdrop .poi-label-area-sub .poi-label-inner,
+.leaflet-container.labels-backdrop .poi-label-area-water .poi-label-inner,
+.leaflet-container.labels-backdrop .poi-label-area-mountain .poi-label-inner,
+.leaflet-container.labels-backdrop .poi-label-area-coastal .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label-area .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label-area-major .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label-area-sub .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label-area-water .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label-area-mountain .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label-area-coastal .poi-label-inner {
+  -webkit-text-stroke: 1.5px rgba(0, 0, 0, 0.85);
+}
+.leaflet-container.labels-backdrop .poi-label-land-surface .poi-label-inner,
+.leaflet-container.labels-backdrop .poi-label-land-underwater .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label-land-surface .poi-label-inner,
+.leaflet-container.labels-backdrop-solid .poi-label-land-underwater .poi-label-inner {
+  -webkit-text-stroke: 0.6px rgba(0, 0, 0, 0.85);
+}
+
+/* Show-POI-names toggle (#display-names) — when OFF, hide every non-area label. */
+.leaflet-container.labels-hide-names .poi-label-land-surface,
+.leaflet-container.labels-hide-names .poi-label-land-underwater {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Zoom-gated visibility */
+.leaflet-container.labels-hide-areas .poi-label-area,
+.leaflet-container.labels-hide-areas .poi-label-area-major,
+.leaflet-container.labels-hide-areas .poi-label-area-sub,
+.leaflet-container.labels-hide-areas .poi-label-area-water,
+.leaflet-container.labels-hide-areas .poi-label-area-mountain,
+.leaflet-container.labels-hide-areas .poi-label-area-coastal,
+.leaflet-container.labels-hide-landmarks .poi-label-land-surface,
+.leaflet-container.labels-hide-landmarks .poi-label-land-underwater {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms linear;
+}
+
+/* ---------- POI tooltips ----------
+   Consistent with the overlay's dark-panel pattern: same bg-panel,
+   same border, same typography tokens as the top-bar & legend. */
+.leaflet-tooltip.poi-tip,
+.leaflet-tooltip {
+  background: var(--bg-panel) !important;
+  color: var(--ui-item) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 4px !important;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-family: inherit;
+  letter-spacing: 0.02em;
+  padding: 3px 7px !important;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+.leaflet-tooltip::before { display: none; }
+.leaflet-tooltip.poi-tip small {
+  color: var(--ui-muted);
+  font-size: 10px;
+  font-style: italic;
+}
+
+/* ---------- Bottom status strip ---------- */
+.status-strip {
+  position: absolute;
+  bottom: 6px; left: 6px; right: 24px;  /* leave room for resize grip */
+  z-index: 1000;
+  padding: 4px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-muted);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  backdrop-filter: blur(6px);
+}
+
+/* Food display-mode radio group — inline 3-way selector in the Display
+   section of the Layers menu: Precise / Zones / Both. */
+.food-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.food-mode-label {
+  font-weight: 600;
+  color: var(--ui-label);
+  margin-right: 2px;
+}
+.food-mode-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 1px 2px;
+}
+.food-mode-opt input[type="radio"] {
+  accent-color: var(--lime);
+  cursor: pointer;
+  margin: 0;
+}
+
+/* Food Zones mode — translucent convex-hull polygons per food group.
+   Colors come from --cat-food_<group> custom props; renderer sets
+   stroke/fill inline. This rule only handles the mutual-exclusion
+   cleanup (when zone mode is on, hide any stray per-species markers
+   that slipped through). */
+body.food-zones-mode .poi-marker[class*="poi-marker-food_"]:not(.food-zone) {
+  display: none;
+}
+.leaflet-interactive.food-zone {
+  cursor: help;
+  transition: fill-opacity 120ms, stroke-opacity 120ms;
+}
+/* Hover bumps opacity by a fixed delta on top of the density-scaled
+   base, so dense clusters stay readable on hover without oversaturating,
+   and sparse clusters still show a clear hover signal. */
+.leaflet-interactive.food-zone:hover {
+  stroke-opacity: 1 !important;
+  /* filter: brightness 1.18 nudges the fill darker without overriding
+     the per-cluster fill-opacity (which now encodes density). */
+  filter: brightness(1.18) drop-shadow(0 0 3px rgba(0,0,0,0.35));
+}
+
+/* Bottom-right resize grip — visible corner handle since frameless
+   windows hide the OS resize border.  Drag → JS captures mouse delta →
+   pywebview.api.resize_window(w, h). See wireResizeGrip() in map.js. */
+.resize-grip {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  z-index: 1100;
+  cursor: nwse-resize;
+  color: var(--lime);
+  opacity: 0.55;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: auto;
+  user-select: none;
+  transition: opacity 0.15s, color 0.15s;
+}
+.resize-grip:hover {
+  opacity: 1;
+  color: var(--amber);
+}
+.resize-grip svg {
+  display: block;
+}
+/* While a resize drag is in progress, force the nwse cursor globally so
+   it doesn't flicker to a text-cursor as the user crosses labels. */
+body.resizing,
+body.resizing * {
+  cursor: nwse-resize !important;
+  user-select: none !important;
+}
+.status-strip .st-text {
+  letter-spacing: 0.03em;
+}
+.st-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: background 160ms, box-shadow 160ms;
+}
+.st-dot.live {
+  background: var(--lime);
+  box-shadow: 0 0 6px var(--lime);
+}
+.st-sep { opacity: 0.5; }
+.st-coords {
+  color: var(--ui-value);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ---------- Corner "no map" notice ---------- */
+.map-notice {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  padding: 8px 14px;
+  max-width: calc(100% - 32px);
+  background: rgba(30, 30, 10, 0.92);
+  color: var(--amber);
+  border: 1px solid var(--amber-d);
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.6);
+  pointer-events: none;
+}
+.map-notice code {
+  background: rgba(0,0,0,0.4);
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #fff;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 10px;
+}
+.hidden { display: none !important; }
+
+/* ---------- Floating Legend panel (bottom-right) ----------
+   Two states:
+     - collapsed: small tab button "Legend ▴" anchored BR
+     - expanded:  220px dark panel with scrollable body.
+   Groups (Basic Data, Locations, Water, Cave, Roads, Food) use native
+   <details> for collapse.  "Visible Now" is always rendered first and
+   live-updates as the user toggles layers.
+*/
+.legend-tab {
+  position: absolute;
+  right: 8px;
+  bottom: 42px;
+  z-index: 1100;
+  background: var(--bg-panel);
+  color: var(--ui-heading);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+}
+.legend-tab:hover {
+  background: var(--bg-panel-hover);
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.legend-panel {
+  position: absolute;
+  right: 8px;
+  bottom: 42px;
+  z-index: 1100;
+  width: 220px;
+  max-height: calc(100vh - 130px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.55);
+  font-size: 11px;
+}
+.legend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.legend-head strong {
+  color: var(--ui-heading);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.legend-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.legend-head-actions button {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 1px 5px;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.legend-head-actions button:hover {
+  color: var(--amber);
+  background: transparent;
+  border-color: transparent;
+}
+.legend-head-actions button.active {
+  color: var(--amber);
+}
+
+.legend-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 6px 6px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dgreen) transparent;
+}
+.legend-body::-webkit-scrollbar { width: 6px; }
+.legend-body::-webkit-scrollbar-track { background: transparent; }
+.legend-body::-webkit-scrollbar-thumb {
+  background: var(--dgreen);
+  border-radius: 3px;
+}
+
+.legend-section {
+  margin: 2px 0 4px 0;
+}
+.legend-section > summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-subhead);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 2px;
+  user-select: none;
+}
+.legend-section > summary::-webkit-details-marker { display: none; }
+.legend-section > summary::before {
+  content: "\25B8";
+  display: inline-block;
+  width: 10px;
+  font-size: 9px;
+  color: var(--muted);
+  transition: transform 120ms;
+}
+.legend-section[open] > summary::before { transform: rotate(90deg); }
+
+.legend-section.legend-visible-now > summary { color: var(--ui-heading); }
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px 3px 12px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ui-item);
+  line-height: 1.25;
+  /* Clickable to toggle the layer on/off — see wireLegend() in map.js. */
+  cursor: pointer;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  transition: background-color 0.12s, border-color 0.12s, opacity 0.12s;
+  user-select: none;
+}
+.legend-row:hover {
+  background: rgba(126, 207, 74, 0.12);
+  border-color: rgba(126, 207, 74, 0.35);
+}
+.legend-row:active {
+  background: rgba(126, 207, 74, 0.22);
+}
+.legend-row .chip { width: 10px; height: 10px; flex-shrink: 0; }
+.legend-row .legend-sym {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+  font-family: "Segoe UI Symbol", "Arial Unicode MS", sans-serif;
+  font-weight: 800;
+  color: var(--fg);
+  flex-shrink: 0;
+}
+.legend-row .legend-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.legend-row .legend-count {
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+/* Inactive rows are visibly dimmed but still clickable — click a dim row
+   to turn that category ON. Hover makes the dim-then-brighten pop. */
+.legend-row.inactive {
+  opacity: 0.42;
+}
+.legend-row.inactive:hover {
+  opacity: 1;
+}
+
+/* Empty categories — upstream (Vulnona) ships 0 coord entries for this
+   category on Gateway_v0.21. Show with a muted "— no data" tag and a
+   lower default opacity so user understands the toggle exists but will
+   not render anything. Still clickable (for future data) — opacity
+   comes back on hover. */
+.legend-row-empty {
+  opacity: 0.55;
+  font-style: italic;
+}
+.legend-row-empty:hover { opacity: 0.85; }
+.legend-count.empty {
+  color: var(--amber) !important;
+  font-style: italic;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.legend-foot {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-top: 1px solid var(--border);
+}
+.legend-foot button {
+  flex: 1 1 auto;
+  font-size: 9.5px;
+  padding: 3px 4px;
+}
+
+.legend-empty {
+  color: var(--muted);
+  font-style: italic;
+  font-size: 10px;
+  padding: 4px 14px;
+}
+
+/* ---------- Small-window layout ---------- */
+@media (max-width: 520px) {
+  .drag-handle .drag-hint { display: none; }
+  input[type="range"] { width: 90px; }
+  .controls { gap: 8px; }
+  button { padding: 4px 8px; font-size: 10px; }
+  .layers-panel { width: calc(100% - 16px); right: 8px; }
+  .legend-panel { width: calc(100% - 16px); right: 8px; }
+}
