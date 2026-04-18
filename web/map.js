@@ -1985,7 +1985,7 @@
       `<span class="prey-tag prey-${p.tier} prey-player" ${dataAttrs(p, "player")}>${tierGlyph(p.tier)} ${escapeHtml(p.species)}</span>`
     ).join("");
     const aiBlock = aiList
-      ? `<div class="prey-line"><span class="prey-line-label">AI prey:</span>${aiList}</div>`
+      ? `<div class="prey-line"><span class="prey-line-label">Food sources:</span>${aiList}</div>`
       : "";
     const playerBlock = playerList
       ? `<div class="prey-line prey-line-players"><span class="prey-line-label">Players:</span>${playerList}</div>`
@@ -2056,7 +2056,7 @@
     tip.querySelector(".stt-biomes").textContent = " " + biomes;
     const status = tip.querySelector(".stt-status");
     if (isAi) {
-      status.innerHTML = '<span class="stt-label">Status:</span><span class="stt-status-ai">AI / ambient — spawn markers on map</span>';
+      status.innerHTML = '<span class="stt-label">Status:</span><span class="stt-status-ai">Food source — spawn markers on map</span>';
     } else {
       status.innerHTML = '<span class="stt-label">Status:</span><span class="stt-status-player">Player-controlled — hunt other players</span>';
     }
@@ -2728,7 +2728,7 @@
               : `<div class="ocr-row miss"><b>Time</b>: <span class="muted">no match</span></div>`;
             const layerLine = (p.food_keys && p.food_keys.length)
               ? `<div class="ocr-row hit"><b>Auto-enable</b>: ${p.food_keys.map(k => `<code>${esc(k)}</code>`).join(" ")}</div>`
-              : `<div class="ocr-row miss"><b>Auto-enable</b>: <span class="muted">no AI prey in list</span></div>`;
+              : `<div class="ocr-row miss"><b>Auto-enable</b>: <span class="muted">no map-tracked food in list</span></div>`;
             const dataA = (prey, kind) =>
               `data-species="${esc(prey.species)}" ` +
               `data-tier="${esc(prey.tier)}" ` +
@@ -2737,7 +2737,7 @@
             const aiRows = (p.ai_prey || []).map(prey =>
               `<div class="ocr-row hit prey-detail prey-${prey.tier}" ${dataA(prey, "ai")}>` +
               `<b>${tierGlyph(prey.tier)} ${esc(prey.species)}</b> ` +
-              `<span class="prey-meta">AI &middot; ${esc(prey.key)} &middot; ${esc(prey.biomes.join(', ') || 'Anywhere')}</span>` +
+              `<span class="prey-meta">Food &middot; ${esc(prey.key)} &middot; ${esc(prey.biomes.join(', ') || 'Anywhere')}</span>` +
               `</div>`
             ).join("");
             const playerRows = (p.player_prey || []).map(prey =>

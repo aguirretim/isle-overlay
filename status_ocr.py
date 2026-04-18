@@ -138,46 +138,111 @@ _FOOD_RE = re.compile(
     + _BIOME_END,
 )
 
-# AI species we have actual food spawn markers for (food_<key> in pois.json).
-# When the preferred-food list mentions one of these, the JS side auto-enables
-# the matching layer. Lowercase singular = lookup key.
+# Map species/plant name (lowercase) -> pois.json food layer key.
+# Covers both AI prey (carnivore food) AND plants (herbivore food). The JS
+# side auto-enables the matching layer for any food source listed in the
+# Status Report's Preferred Food section.
 #
 # IMPORTANT: Gallimimus is a PLAYABLE dino in The Isle: Evrima, NOT an AI
 # spawn. Per the wiki the only AI creatures are Boar, Deer, Goat, Taco
 # (Psittacosaurus), plus small ambient: Chicken, Crab, Fish, Frog, Rabbit,
-# Turtle, Gastropod. The food_galli markers in pois.json are historical Galli
-# sighting locations, not ambient AI — they stay as a manual layer but
-# Gallimimus is intentionally NOT auto-enabled from the Status Report.
+# Turtle, Gastropod. The food_galli markers in pois.json are historical
+# Galli sighting locations, not ambient AI — Gallimimus stays a player_prey
+# entry intentionally.
 AI_PREY_TO_FOOD_KEY = {
-    "boar":         "food_boar",
-    "chicken":      "food_chicken",
-    "crab":         "food_crab",
-    "deer":         "food_deer",
-    "fish":         "food_fish",
-    "frog":         "food_frog",
-    "gastro":       "food_gastro",
-    "gastropod":    "food_gastro",
-    "goat":         "food_goat",
-    "rabbit":       "food_rabbit",
-    "taco":         "food_taco",
-    "psittacosaurus": "food_taco",  # in-game alt name
-    "turtle":       "food_turtle",
+    # Carnivore prey — AI / ambient creatures
+    "boar":            "food_boar",
+    "chicken":         "food_chicken",
+    "crab":            "food_crab",
+    "deer":            "food_deer",
+    "fish":            "food_fish",
+    "frog":            "food_frog",
+    "gastro":          "food_gastro",
+    "gastropod":       "food_gastro",
+    "goat":            "food_goat",
+    "rabbit":          "food_rabbit",
+    "taco":            "food_taco",
+    "psittacosaurus":  "food_taco",
+    "turtle":          "food_turtle",
+    # Herbivore food — plants / fungi / fruits / nuts / vegetables
+    "agave":           "food_agave",
+    "ash":             "food_ash",
+    "azureapol":       "food_azureapol",
+    "azure apolio":    "food_azureapol",
+    "banana":          "food_banana",
+    "brazilnut":       "food_brazilnuts",
+    "brazilnuts":      "food_brazilnuts",
+    "cashew":          "food_cashew",
+    "chanterelle":     "food_chanterelle",
+    "coconut":         "food_coconut",
+    "crimapol":        "food_crimapol",
+    "crim apolio":     "food_crimapol",
+    "fiddlehead":      "food_fiddlehead",
+    "fireweed":        "food_fireweed",
+    "jackfruit":       "food_jackfruit",
+    "mango":           "food_mango",
+    "marigold":        "food_marigold",
+    "melon":           "food_melon",
+    "orange":          "food_orange",
+    "papaya":          "food_papaya",
+    "potato":          "food_potato",
+    "potatovine":      "food_potatovine",
+    "potato vine":     "food_potatovine",
+    "pumpkin":         "food_pumpkin",
+    "radish":          "food_radish",
+    "redcurrant":      "food_redcurrant",
+    "red currant":     "food_redcurrant",
+    "russula":         "food_russula",
+    "sumac":           "food_sumac",
+    "sunchoke":        "food_sunchoke",
+    "trillium":        "food_trillium",
+    "violetapol":      "food_violetapol",
+    "violet apolio":   "food_violetapol",
 }
 
 # Canonical display name per food_key — restores correct in-game spelling
 # when OCR mangled it (e.g. lowercase 'g' rounded loops read as 'c').
 FOOD_KEY_TO_DISPLAY = {
-    "food_boar":    "Boar",
-    "food_chicken": "Chicken",
-    "food_crab":    "Crab",
-    "food_deer":    "Deer",
-    "food_fish":    "Fish",
-    "food_frog":    "Frog",
-    "food_gastro":  "Gastropod",
-    "food_goat":    "Goat",
-    "food_rabbit":  "Rabbit",
-    "food_taco":    "Taco",
-    "food_turtle":  "Turtle",
+    # AI prey
+    "food_boar":         "Boar",
+    "food_chicken":      "Chicken",
+    "food_crab":         "Crab",
+    "food_deer":         "Deer",
+    "food_fish":         "Fish",
+    "food_frog":         "Frog",
+    "food_gastro":       "Gastropod",
+    "food_goat":         "Goat",
+    "food_rabbit":       "Rabbit",
+    "food_taco":         "Taco",
+    "food_turtle":       "Turtle",
+    # Plants / fruits / fungi / nuts / vegetables
+    "food_agave":        "Agave",
+    "food_ash":          "Ash",
+    "food_azureapol":    "Azure Apolio",
+    "food_banana":       "Banana",
+    "food_brazilnuts":   "Brazil Nuts",
+    "food_cashew":       "Cashew",
+    "food_chanterelle":  "Chanterelle",
+    "food_coconut":      "Coconut",
+    "food_crimapol":     "Crim Apolio",
+    "food_fiddlehead":   "Fiddlehead",
+    "food_fireweed":     "Fireweed",
+    "food_jackfruit":    "Jackfruit",
+    "food_mango":        "Mango",
+    "food_marigold":     "Marigold",
+    "food_melon":        "Melon",
+    "food_orange":       "Orange",
+    "food_papaya":       "Papaya",
+    "food_potato":       "Potato",
+    "food_potatovine":   "Potato Vine",
+    "food_pumpkin":      "Pumpkin",
+    "food_radish":       "Radish",
+    "food_redcurrant":   "Red Currant",
+    "food_russula":      "Russula",
+    "food_sumac":        "Sumac",
+    "food_sunchoke":     "Sunchoke",
+    "food_trillium":     "Trillium",
+    "food_violetapol":   "Violet Apolio",
 }
 
 # Species name fixes applied to ALL preferred-food entries (AI or player).
@@ -232,12 +297,15 @@ def extract_coords(text: str) -> Optional[Tuple[float, float, float]]:
 _LOCATED_RE = re.compile(r"L[o0]cated\s*[:.;,]?\s*", re.IGNORECASE)
 # Walk-back from "Located:" to grab "[tier ]Species" — tier is OPTIONAL,
 # species starts at a word boundary, ends right before optional comma/period.
+# Species can be one OR two words (e.g. "Crim Apolio", "Brazil Nuts",
+# "Potato Vine") — the prefix word is optional.
+_SPECIES_PATTERN = r"((?:[A-Z][a-zA-Z]{1,15}\s+)?[A-Za-z][A-Za-z]{2,29})"
 _SPECIES_BEFORE_RE = re.compile(
-    r"(?:([" + _TIER_CHARS + r"])\s+)?([A-Za-z][A-Za-z]{2,29})\s*[,.]?\s*$"
+    r"(?:([" + _TIER_CHARS + r"])\s+)?" + _SPECIES_PATTERN + r"\s*[,.]?\s*$"
 )
 # Used to find the next entry's species in the chunk between two Locateds.
 _SPECIES_TAIL_RE = re.compile(
-    r"(?:([" + _TIER_CHARS + r"])\s+)?([A-Za-z][A-Za-z]{2,29})\s*[,.]?\s*$"
+    r"(?:([" + _TIER_CHARS + r"])\s+)?" + _SPECIES_PATTERN + r"\s*[,.]?\s*$"
 )
 
 
@@ -397,7 +465,7 @@ def extract_profile(text: str) -> dict:
         raw_biomes = re.split(r"[,.]", biome_chunk)
         biomes = []
         for b in raw_biomes:
-            b = b.strip(" .,;:")
+            b = b.strip().strip(" .,;:\n\r\t")
             if not b or len(b) < 2 or b.isdigit():
                 continue
             biomes.append(b)
