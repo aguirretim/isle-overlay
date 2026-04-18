@@ -1352,13 +1352,16 @@ class HotkeyManager:
 
     def _bump_opacity(self, delta: float) -> None:
         cur = float(self._api.get_config().get("opacity", 0.85))
-        new = max(0.30, min(1.0, cur + delta))
+        new = max(0.10, min(1.0, cur + delta))
         self._api.set_opacity(new)
         w = self._api._window()
         if w is not None:
+            # Same UI_OPACITY_FLOOR as map.js — keep the top-bar readable
+            # no matter how low the user drops the slider.
+            body_opacity = max(0.5, new)
             try:
                 w.evaluate_js(
-                    f"document.body && (document.body.style.opacity = {new});"
+                    f"document.body && (document.body.style.opacity = {body_opacity});"
                 )
             except Exception as e:
                 log.debug("opacity js apply failed: %s", e)
@@ -2050,10 +2053,13 @@ def _on_loaded(api: "JsApi", hotkeys: "HotkeyManager", cfg: Dict[str, Any]):
         if w is None:
             return
         # Push initial opacity into the DOM so the CSS reflects saved state.
+        # Floor body.style.opacity at 0.5 so the top-bar is always readable;
+        # Win32 alpha below still gives the user the full see-through range.
         opacity = float(cfg.get("opacity", 0.85))
+        body_opacity = max(0.5, opacity)
         try:
             w.evaluate_js(
-                f"document.body && (document.body.style.opacity = {opacity});"
+                f"document.body && (document.body.style.opacity = {body_opacity});"
             )
         except Exception as e:
             log.debug("initial opacity apply failed: %s", e)

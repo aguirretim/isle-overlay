@@ -1,3 +1,28 @@
+## v1.0.3 — opacity slider can't lock itself away anymore
+
+Fixes a UX self-lockout: pulling the window-opacity slider all the way
+to the bottom used to fade the top-bar (and the slider itself) to about
+1% visible, leaving no practical way to drag it back up short of
+remembering the Ctrl+Alt+↑ hotkey.
+
+Root cause: the slider was driving **both** a true Win32 alpha
+(`SetLayeredWindowAttributes`, desired) **and** `document.body.style.opacity`
+(legacy CSS dim, redundant). The two multiplied, and at slider 0.10 the
+compound was 0.01 — unusable.
+
+Fix: `document.body.style.opacity` is now floored at **0.5** in every
+path (slider, hotkey bump, initial load from config). The Win32 alpha
+still follows the slider 1:1, so the see-through-the-overlay effect is
+preserved at the full 0.10–1.00 range. The only change users notice is
+that at very low slider values the top-bar remains legible instead of
+dissolving into the game behind. Existing users whose saved config has
+a very low opacity will still see the desired translucency effect, just
+without losing their controls.
+
+The `beforeunload` persistence handler now also reads from the slider
+element (true user intent) rather than `body.style.opacity` (now
+clamped), so the saved value round-trips correctly.
+
 ## v1.0.2 — actually catches the pythonnet crash this time
 
 v1.0.1 moved the prereq check to before `import webview`, but pywebview's

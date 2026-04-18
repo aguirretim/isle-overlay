@@ -1857,8 +1857,15 @@
     return Math.max(lo, Math.min(hi, n));
   }
 
+  // Floor for document.body.style.opacity so the top-bar (slider + buttons)
+  // never fades below readable. The Win32 SetLayeredWindowAttributes alpha
+  // still scales 1:1 with the slider, so the "see through the overlay"
+  // effect is preserved — this floor only caps the extra CSS dim that used
+  // to double-dim the UI into invisibility at slider ~0.10.
+  const UI_OPACITY_FLOOR = 0.5;
+
   function setBodyOpacity(v, pushToPython) {
-    document.body.style.opacity = String(v);
+    document.body.style.opacity = String(Math.max(UI_OPACITY_FLOOR, v));
     const opVal = document.getElementById("opacity-val");
     if (opVal) opVal.textContent = Number(v).toFixed(2);
     if (pushToPython) callApi("set_opacity", Number(v));
@@ -3191,7 +3198,10 @@
   // --------------------------------------------------------------------
   window.addEventListener("beforeunload", () => {
     if (!api.ready) return;
-    const op = Number(document.body.style.opacity) || 0.85;
+    // Read from the slider, not body.style.opacity — the latter is clamped
+    // to UI_OPACITY_FLOOR for readability and no longer reflects user intent.
+    const sliderEl = document.getElementById("opacity-slider");
+    const op = sliderEl ? Number(sliderEl.value) : 0.85;
     try { callApi("set_opacity", op); } catch (_) {}
     try {
       callApi(

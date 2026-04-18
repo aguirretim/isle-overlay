@@ -53,7 +53,7 @@ ENTRY_SCRIPT = os.path.join(PROJECT_ROOT, "overlay_app.py")
 # "More info" dialog. Bump APP_VERSION before cutting a Release.
 # --------------------------------------------------------------------- #
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 APP_COMPANY = "Isle Overlay Project"
 APP_PRODUCT = "Isle Overlay"
 APP_DESCRIPTION = "The Isle: Evrima - EAC-safe desktop map overlay"
