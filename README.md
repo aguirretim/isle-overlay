@@ -73,6 +73,26 @@ their work is used here with attribution for the convenience of overlay users
 (see *Data sources & attribution* below). If a newer Gateway revision is
 released, refetch it with `python scripts/fetch_vulnona_basemap.py`.
 
+### Build a single-file .exe (for sharing with friends)
+
+You can package the whole overlay — Python runtime, all dependencies, the
+basemap, dino/food reference images, POI data — into **one double-clickable
+`.exe` (~42 MB)** that friends can run without installing Python or anything
+else.
+
+From the repo root after `run.bat` has set up `.venv`:
+```bat
+build.bat
+```
+
+Output: `dist\isle-overlay.exe`. Share that single file. On first launch
+Windows Defender may flag it as an unknown publisher (false positive common
+for PyInstaller bundles) — tell recipients to click **More info → Run anyway**.
+
+Per-user state (config.json, debug.log) still goes to `%APPDATA%\isle-overlay\`
+so the `.exe` stays stateless and you can ship a new build without friends
+losing their settings.
+
 ---
 
 ## In-game workflow

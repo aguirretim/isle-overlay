@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import os
 
+from PyInstaller.utils.hooks import collect_submodules, collect_data_files
+
 # --------------------------------------------------------------------- #
 # Paths
 # --------------------------------------------------------------------- #
@@ -58,12 +60,23 @@ icon = _icon_path if os.path.isfile(_icon_path) else None
 
 hiddenimports = [
     "coord_parser",
+    "status_ocr",
     # pywebview Windows backend
     "webview.platforms.edgechromium",
     "webview.platforms.winforms",
     # keyboard lib's Windows backend
     "keyboard._winkeyboard",
 ]
+# winsdk ships many runtime-loaded submodules (Windows.Media.Ocr,
+# Windows.Graphics.Imaging, Windows.Storage.Streams, ...). Collect all
+# so OCR doesn't fail at runtime with a missing submodule.
+hiddenimports += collect_submodules("winsdk")
+# paho-mqtt submodules for Group Sync (MQTT over WebSocket).
+hiddenimports += collect_submodules("paho.mqtt")
+
+# winsdk's compiled .pyd extension files aren't picked up by the hidden
+# imports walker — add them explicitly as data so DLL loading works.
+datas += collect_data_files("winsdk")
 
 
 # ===================================================================== #
