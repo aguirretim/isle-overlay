@@ -63,6 +63,34 @@ _ALT_RE  = re.compile(rf"\bA[li1I][ti]\b\s*[:.]?\s*{_NUM}",  re.IGNORECASE)
 
 _DIET_RE = re.compile(r"\bDi[ae]t\s*[:.]?\s*(Carnivore|Herbivore|Omnivore)", re.IGNORECASE)
 
+# Server panel (top-right of Status Report). Three fields:
+#   "Official US 12"
+#   "# Players 74/115"
+#   "Time: 1:24"
+# OCR commonly:
+#   - drops the leading "#" before Players
+#   - drops the colon in Time, giving "Time 124" instead of "Time 1:24"
+#   - leaves the server name alone (it's plain ASCII text)
+_SERVER_RE = re.compile(
+    r"\b(Official|Community|Modded|Private|Public|Server)\s+"
+    r"([A-Z]{2,4})\s+(\d{1,3})\b",
+    re.IGNORECASE,
+)
+_PLAYERS_RE = re.compile(
+    r"(?:#\s*)?Players?\s*[:.]?\s*(\d{1,3})\s*/\s*(\d{1,3})",
+    re.IGNORECASE,
+)
+# Time: optionally with colon, also accepts "1031" (no separator) — split
+# the trailing 2 digits as minutes.
+_TIME_RE = re.compile(
+    r"\bTime\s*[:.]?\s*(\d{1,2})\s*[:.]?\s*(\d{2})\b",
+    re.IGNORECASE,
+)
+_TIME_COMPACT_RE = re.compile(
+    r"\bTime\s*[:.]?\s*(\d{3,4})\b",
+    re.IGNORECASE,
+)
+
 # Each preferred-food line looks like:  "α Pachycephalosaurus, Located: Coastal"
 # OCR commonly mis-reads the Greek tier symbol AND truncates long species
 # names. The strategy: anchor on "Located:" (5 chars, mixed case, very
@@ -297,6 +325,10 @@ def extract_profile(text: str) -> dict:
         "food_keys": [],
         "ai_prey": [],
         "player_prey": [],
+        "server": None,           # e.g. "Official US 12"
+        "players_current": None,  # int 74
+        "players_max": None,      # int 115
+        "time_str": None,         # "1:24" — game day/night clock
     }
     if not text:
         return out
@@ -304,6 +336,28 @@ def extract_profile(text: str) -> dict:
     md = _DIET_RE.search(text)
     if md:
         out["diet"] = md.group(1).title()
+
+    # Server panel — independent of any other field; happily missing if
+    # the OCR crop didn't capture the top-right corner.
+    sm = _SERVER_RE.search(text)
+    if sm:
+        out["server"] = f"{sm.group(1).title()} {sm.group(2).upper()} {sm.group(3)}"
+    pm = _PLAYERS_RE.search(text)
+    if pm:
+        out["players_current"] = int(pm.group(1))
+        out["players_max"] = int(pm.group(2))
+    tm = _TIME_RE.search(text)
+    if tm:
+        out["time_str"] = f"{int(tm.group(1))}:{tm.group(2)}"
+    else:
+        # Fallback: "Time 1031" with no separator -> split last 2 as minutes.
+        tcm = _TIME_COMPACT_RE.search(text)
+        if tcm:
+            digits = tcm.group(1)
+            if len(digits) >= 3:
+                hh, mm = digits[:-2], digits[-2:]
+                if 0 <= int(hh) <= 23 and 0 <= int(mm) <= 59:
+                    out["time_str"] = f"{int(hh)}:{mm}"
 
     # Find all "Located:" anchor positions — most reliable landmark.
     located_matches = list(_LOCATED_RE.finditer(text))

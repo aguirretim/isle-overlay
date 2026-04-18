@@ -1263,21 +1263,46 @@ class HotkeyManager:
     _last_pos_xy = None       # last accepted (x, y), unreal units
     _last_pos_t: float = 0.0  # monotonic seconds when accepted
 
-    _OUTLIER_MAX_DIST = 300_000.0  # ~300 m in-game; bigger than any sprint
-    _OUTLIER_TIME_WINDOW = 30.0    # seconds; beyond this, accept anything
-    _DOUBLE_TAP_MS = 400.0         # max gap between releases for double-tap
+    _OUTLIER_MAX_DIST = 300_000.0       # ~300 m in-game; bigger than any sprint
+    _OUTLIER_PER_AXIS = 250_000.0       # single-axis jump cap (catches digit slips)
+    _OUTLIER_TIME_WINDOW = 30.0         # seconds; beyond this, accept anything
+    _DOUBLE_TAP_MS = 400.0              # max gap between releases for double-tap
+    # Map-bounds sanity. The Gateway map calibration ranges from -607 to 509
+    # (simple) on X and -505 to 607 on Y, * 1000 = unreal units. Add a fat
+    # safety margin to allow boats / out-of-bounds exploration.
+    _MAP_BOUND_X = 1_500_000.0
+    _MAP_BOUND_Y = 1_500_000.0
+    # Two-sample agreement: when a coord arrives, we take a second OCR
+    # ~250 ms later and only accept if both samples agree within this many
+    # units on each axis. Eliminates almost all transient OCR misreads.
+    _SAMPLE_GAP_S = 0.25
+    _SAMPLE_AGREEMENT = 5_000.0  # units; two real reads of the same screen
+                                 # always match to within OCR noise (<<1k)
 
     def _on_tab_release(self, event) -> None:  # keyboard.KeyboardEvent
         self._tab_was_released = True
 
+    def _coord_in_bounds(self, x: float, y: float) -> bool:
+        """Reject coords outside the playable map by a wide margin."""
+        return abs(x) <= self._MAP_BOUND_X and abs(y) <= self._MAP_BOUND_Y
+
     def _is_outlier(self, x: float, y: float, now_s: float) -> bool:
+        """True iff the new coord is an impossible jump from the last one.
+        Checks both Euclidean distance AND per-axis delta — a single-digit
+        OCR slip on one axis (e.g. 199,041 -> 199,041,000) explodes one axis
+        without affecting the other, which the per-axis check catches.
+        """
         if self._last_pos_xy is None:
             return False
         dt = now_s - self._last_pos_t
         if dt >= self._OUTLIER_TIME_WINDOW:
             return False
         px, py = self._last_pos_xy
-        dist = ((x - px) ** 2 + (y - py) ** 2) ** 0.5
+        dx = abs(x - px)
+        dy = abs(y - py)
+        if dx > self._OUTLIER_PER_AXIS or dy > self._OUTLIER_PER_AXIS:
+            return True
+        dist = (dx * dx + dy * dy) ** 0.5
         return dist > self._OUTLIER_MAX_DIST
 
     def _on_tab_status(self, event) -> None:  # keyboard.KeyboardEvent
@@ -1361,20 +1386,51 @@ class HotkeyManager:
                 isle = _find_isle_hwnd()
                 if isle:
                     crop = _get_window_rect(isle)
-                result = capture_and_extract(crop_rect=crop)
-                if not result:
+                # ---- Two-sample agreement -----------------------------------
+                # Take TWO OCR captures ~250 ms apart. Both must succeed AND
+                # agree within 5,000 units on each axis before we accept.
+                # Real OCR of a static screen matches to <<1k units; any
+                # disagreement above that means at least one sample misread
+                # a digit. Cuts random-jump errors to near zero, costs ~1s.
+                result1 = capture_and_extract(crop_rect=crop)
+                if not result1:
                     return
-                # Re-check after the OCR call too — capture+OCR takes
-                # 500-1500 ms during which the user could double-tap.
                 if self._tab_gen != my_gen:
-                    log.info(
-                        "OCR result discarded (gen %d -> %d): superseded by newer press",
-                        my_gen, self._tab_gen,
+                    log.info("OCR result discarded (gen %d -> %d): superseded",
+                             my_gen, self._tab_gen)
+                    return
+                time.sleep(self._SAMPLE_GAP_S)
+                if self._tab_gen != my_gen:
+                    return
+                result2 = capture_and_extract(crop_rect=crop)
+                if not result2:
+                    log.warning("OCR sample-2 failed; rejecting (need both)")
+                    return
+                if self._tab_gen != my_gen:
+                    return
+                x1, y1, _ = result1["coords"]
+                x2, y2, _ = result2["coords"]
+                if abs(x1 - x2) > self._SAMPLE_AGREEMENT or \
+                   abs(y1 - y2) > self._SAMPLE_AGREEMENT:
+                    log.warning(
+                        "OCR samples disagree: (%.0f, %.0f) vs (%.0f, %.0f) "
+                        "delta=(%.0f, %.0f) -> rejecting both, likely a "
+                        "transient OCR misread",
+                        x1, y1, x2, y2, abs(x1 - x2), abs(y1 - y2),
                     )
                     return
-                x, y, _z = result["coords"]
-                profile = result.get("profile") or {}
+                # Use sample 2 (most recent) and the profile that came with it.
+                x, y, _z = result2["coords"]
+                profile = result2.get("profile") or result1.get("profile") or {}
                 now_s = time.monotonic()
+                # Hard map-bounds check — even agreed samples can both be
+                # garbage if the Status Report wasn't on screen.
+                if not self._coord_in_bounds(x, y):
+                    log.warning(
+                        "OCR coord out of map bounds: (%.0f, %.0f) — "
+                        "rejecting", x, y,
+                    )
+                    return
                 if self._is_outlier(x, y, now_s):
                     px, py = self._last_pos_xy
                     dist = ((x - px) ** 2 + (y - py) ** 2) ** 0.5

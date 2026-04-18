@@ -1930,11 +1930,22 @@
     const playerBlock = playerList
       ? `<div class="prey-line prey-line-players"><span class="prey-line-label">Players:</span>${playerList}</div>`
       : "";
+    // Server info: "Official US 12 · 74/115 · 1:24"
+    const serverBits = [];
+    if (profile.server) serverBits.push(escapeHtml(profile.server));
+    if (profile.players_current != null && profile.players_max != null) {
+      serverBits.push(`${profile.players_current}/${profile.players_max}`);
+    }
+    if (profile.time_str) serverBits.push(`<span title="In-game time">⏱ ${escapeHtml(profile.time_str)}</span>`);
+    const serverBlock = serverBits.length
+      ? `<div class="profile-chip-server">${serverBits.join(" &middot; ")}</div>`
+      : "";
+
     chip.classList.remove("hidden");
     chip.classList.add(dietClass);
     chip.innerHTML =
       `<span class="profile-chip-diet">${escapeHtml(diet || "?")}</span>` +
-      `${aiBlock}${playerBlock}`;
+      `${serverBlock}${aiBlock}${playerBlock}`;
   }
 
   function escapeHtml(s) {
@@ -2349,11 +2360,20 @@
           // Status Report — Diet line, AI prey w/ tier+biomes, player-only
           // prey w/ biomes, and which food layers will auto-toggle.
           const fmtProfile = (p) => {
-            if (!p || (!p.diet && !(p.preferred_food || []).length)) return "";
+            if (!p || (!p.diet && !(p.preferred_food || []).length && !p.server)) return "";
             const tierGlyph = (t) => ({ alpha: "α", beta: "β", gamma: "γ" })[t] || "?";
             const dietLine = p.diet
               ? `<div class="ocr-row hit"><b>Diet</b>: <code>${esc(p.diet)}</code></div>`
               : `<div class="ocr-row miss"><b>Diet</b>: <span class="muted">no match</span></div>`;
+            const serverLine = p.server
+              ? `<div class="ocr-row hit"><b>Server</b>: <code>${esc(p.server)}</code></div>`
+              : `<div class="ocr-row miss"><b>Server</b>: <span class="muted">no match</span></div>`;
+            const playersLine = (p.players_current != null && p.players_max != null)
+              ? `<div class="ocr-row hit"><b>Players</b>: <code>${p.players_current}/${p.players_max}</code></div>`
+              : `<div class="ocr-row miss"><b>Players</b>: <span class="muted">no match</span></div>`;
+            const timeLine = p.time_str
+              ? `<div class="ocr-row hit"><b>Time</b>: <code>${esc(p.time_str)}</code></div>`
+              : `<div class="ocr-row miss"><b>Time</b>: <span class="muted">no match</span></div>`;
             const layerLine = (p.food_keys && p.food_keys.length)
               ? `<div class="ocr-row hit"><b>Auto-enable</b>: ${p.food_keys.map(k => `<code>${esc(k)}</code>`).join(" ")}</div>`
               : `<div class="ocr-row miss"><b>Auto-enable</b>: <span class="muted">no AI prey in list</span></div>`;
@@ -2376,7 +2396,7 @@
             ).join("");
             return `<div class="ocr-matches ocr-profile">` +
                    `<div class="ocr-section-head">Profile</div>` +
-                   `${dietLine}${layerLine}${aiRows}${playerRows}</div>`;
+                   `${dietLine}${serverLine}${playersLine}${timeLine}${layerLine}${aiRows}${playerRows}</div>`;
           };
           if (r && r.ok && r.coords) {
             testOcrOut.className = "ocr-test-result ocr-ok";

@@ -1145,6 +1145,10 @@ body.compact-mode .btn-compact {
   letter-spacing: 0.5px; padding: 1px 4px;
   background: rgba(255,255,255,0.06); border-radius: 2px;
 }
+.profile-chip-server {
+  font-size: 10px; color: var(--muted, #b8b8b8);
+  font-family: "Consolas", monospace;
+}
 .profile-chip .prey-line {
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
 }
