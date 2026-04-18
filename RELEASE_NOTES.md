@@ -1,3 +1,19 @@
+## v1.0.1 — friendlier runtime-missing error
+
+Patch release. Only one change: when `isle-overlay.exe` is run on a
+Windows install that's missing **.NET Framework 4.7.2+** or the
+**Microsoft Edge WebView2 Runtime**, you now get a clear dialog
+offering to open the Microsoft installer pages, instead of the
+opaque *"Unhandled exception in script — Failed to resolve
+Python.Runtime.Loader.Initialize"* crash.
+
+These runtimes ship pre-installed on almost every modern Windows,
+but stripped-down setups (N/KN editions, LTSC, aggressively
+"debloated" builds) can be missing them. Nothing else changed — if
+v1.0.0 launched fine for you, so will v1.0.1.
+
+---
+
 ## v1.0.0 — first public release
 
 The full Isle Overlay as a zipped Windows app. No Python install

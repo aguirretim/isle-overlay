@@ -36,7 +36,22 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import keyboard
 import pyperclip
-import webview
+
+# Runtime prereq gate — pywebview's Windows backend loads pythonnet at import
+# time and hard-crashes with an opaque "Unhandled exception in script" popup
+# if .NET Framework 4.7.2+ or the Edge WebView2 Runtime is missing. We probe
+# the registry first and show a helpful installer dialog; the try/except
+# below catches the rare case where the registry says OK but pythonnet still
+# fails (installed-but-broken runtime).
+from prereq_check import ensure_windows_prereqs, show_runtime_error_dialog
+
+ensure_windows_prereqs()
+
+try:
+    import webview
+except (RuntimeError, ImportError, OSError) as _webview_init_err:
+    show_runtime_error_dialog(_webview_init_err)
+    sys.exit(1)
 
 # paho-mqtt is optional — Group Sync simply disables itself if missing.
 try:

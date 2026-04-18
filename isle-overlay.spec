@@ -53,7 +53,7 @@ ENTRY_SCRIPT = os.path.join(PROJECT_ROOT, "overlay_app.py")
 # "More info" dialog. Bump APP_VERSION before cutting a Release.
 # --------------------------------------------------------------------- #
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 APP_COMPANY = "Isle Overlay Project"
 APP_PRODUCT = "Isle Overlay"
 APP_DESCRIPTION = "The Isle: Evrima - EAC-safe desktop map overlay"
@@ -86,6 +86,7 @@ icon = _icon_path if os.path.isfile(_icon_path) else None
 hiddenimports = [
     "coord_parser",
     "status_ocr",
+    "prereq_check",
     # pywebview Windows backend
     "webview.platforms.edgechromium",
     "webview.platforms.winforms",

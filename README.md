@@ -89,6 +89,17 @@ No Python install, no setup, just:
    click **More info → Run anyway**. One-time prompt — Windows remembers
    after that.
 
+> **Runtime prerequisites.** Almost every modern Windows install already
+> has these — but some stripped-down setups (Windows N/KN editions,
+> LTSC, or aggressively "debloated" installs) don't. If you double-click
+> the exe and get a popup saying a runtime is missing, install:
+>
+> - **[Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)** (Evergreen Standalone Installer)
+> - **[.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48)**
+>
+> Both are free one-click installers from Microsoft. The overlay now
+> detects this on startup and opens those pages for you automatically.
+
 **Why does Windows warn me?** This is a free app shared by a friend.
 It isn't signed by a paid certificate authority, so Windows doesn't
 recognize the publisher yet. The full source is public in this repo —
