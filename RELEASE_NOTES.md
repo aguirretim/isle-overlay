@@ -44,7 +44,7 @@ required — just download, unzip, run.
 
 **File:** `isle-overlay-v1.0.0.zip`
 **Size:** 42 MB (compressed); ~104 MB when extracted
-**SHA256:** `27885D41EDDAD0E2E8CB9E4EDE640585D0EDE0C279003CA8FBDDF58DF3B8D9B1`
+**SHA256:** `882C4A79E881F6BDEE0FCE5AC7DAB24E04A40821A956B37302BC076F02F0FB72`
 
 ### How to run (non-technical friends)
 

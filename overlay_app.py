@@ -1955,10 +1955,38 @@ class GroupSyncManager:
 
 
 def _on_closing(api: "JsApi", watcher: "ClipboardWatcher", hotkeys: "HotkeyManager"):
-    """Return a no-arg callback suitable for ``window.events.closing``."""
+    """Return a no-arg callback suitable for ``window.events.closing``.
+
+    Schedules a HARD os._exit(0) from a daemon Timer ~1.5s after close
+    starts. This is the bulletproof path that guarantees the process
+    dies even when:
+      * pywebview.start()'s message loop doesn't return after destroy
+        (a known issue in some PyInstaller + WebView2 combinations)
+      * a paho-mqtt or keyboard-lib thread is stuck in a blocking call
+      * the Edge WebView2 runtime holds background workers open
+
+    Normal case: the orderly cleanup below + webview natural teardown
+    exits Python in <500ms; the Timer never fires.
+    Hang case: Timer fires at 1.5s and force-kills everything. User
+    sees the window close and never notices a difference.
+    """
+
+    def _force_exit_after(delay_s: float) -> None:
+        def _go() -> None:
+            log.info("force-exit timer fired (%.1fs) -> os._exit(0)", delay_s)
+            os._exit(0)
+        t = threading.Timer(delay_s, _go)
+        t.daemon = True
+        t.start()
 
     def handler() -> None:
         log.info("shutting down")
+        # Schedule the hard exit FIRST, before running cleanup. If
+        # cleanup finishes fast and webview returns cleanly, main()
+        # exits normally and the timer never fires. If anything hangs,
+        # the timer guarantees we die at t+1.5s.
+        _force_exit_after(1.5)
+
         # Group sync first — clean bye before our socket dies.
         try:
             grp = getattr(api, "_group", None)
