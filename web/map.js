@@ -1872,6 +1872,164 @@
     try { refreshLegendVisibility(); } catch (_) { /* legend not ready yet */ }
   }
 
+  // ------------------------------------------------------------------- //
+  //  Profile auto-filter (Status Report -> map)                          //
+  //                                                                       //
+  //  When OCR captures the Status Report, Python pushes the parsed Diet   //
+  //  + Preferred Food list here via window.updateProfile.  We:            //
+  //    1. Stash it for the chip renderer.                                 //
+  //    2. If the user has "Auto-filter from Status Report" checked,       //
+  //       turn ON each food layer that matches an AI prey species         //
+  //       (food_boar, food_deer, food_galli, ...).  Player-only species   //
+  //       (Pachy, Tenonto, Herrera, etc.) have no AI spawn data so we     //
+  //       just list them in the chip as "hunt other players".             //
+  //    3. Re-render the chip in the top bar.                              //
+  // ------------------------------------------------------------------- //
+  let lastProfile = null;
+
+  function profileAutoFilterEnabled() {
+    const cb = document.getElementById("profile-autofilter-toggle");
+    return !cb || cb.checked;  // default ON if checkbox missing
+  }
+
+  function applyProfileAutoFilter(profile) {
+    if (!profile || !Array.isArray(profile.food_keys)) return;
+    if (!profileAutoFilterEnabled()) return;
+    for (const key of profile.food_keys) {
+      try { setLayerEnabled(key, true, true); } catch (_) {}
+    }
+  }
+
+  function renderProfileChip(profile) {
+    const chip = document.getElementById("profile-chip");
+    if (!chip) return;
+    if (!profile || (!profile.diet && !(profile.preferred_food || []).length)) {
+      chip.classList.add("hidden");
+      chip.innerHTML = "";
+      return;
+    }
+    const diet = profile.diet || "";
+    const dietClass = diet ? `diet-${diet.toLowerCase()}` : "";
+    const ai     = profile.ai_prey     || [];
+    const player = profile.player_prey || [];
+    const tierGlyph = (t) => ({ alpha: "α", beta: "β", gamma: "γ" })[t] || "?";
+    const dataAttrs = (p, kind) =>
+      `data-species="${escapeHtml(p.species)}" ` +
+      `data-tier="${escapeHtml(p.tier)}" ` +
+      `data-biomes="${escapeHtml(p.biomes.join(', ') || 'Anywhere')}" ` +
+      `data-kind="${kind}"`;
+    const aiList = ai.map(p =>
+      `<span class="prey-tag prey-${p.tier}" ${dataAttrs(p, "ai")}>${tierGlyph(p.tier)} ${escapeHtml(p.species)}</span>`
+    ).join("");
+    const playerList = player.map(p =>
+      `<span class="prey-tag prey-${p.tier} prey-player" ${dataAttrs(p, "player")}>${tierGlyph(p.tier)} ${escapeHtml(p.species)}</span>`
+    ).join("");
+    const aiBlock = aiList
+      ? `<div class="prey-line"><span class="prey-line-label">AI prey:</span>${aiList}</div>`
+      : "";
+    const playerBlock = playerList
+      ? `<div class="prey-line prey-line-players"><span class="prey-line-label">Players:</span>${playerList}</div>`
+      : "";
+    chip.classList.remove("hidden");
+    chip.classList.add(dietClass);
+    chip.innerHTML =
+      `<span class="profile-chip-diet">${escapeHtml(diet || "?")}</span>` +
+      `${aiBlock}${playerBlock}`;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[c]);
+  }
+
+  // ---- Species tooltip (hover image + biomes) -------------------- //
+  // Single floating element appended to body on first use. Image URL
+  // is lazy-fetched from Wikipedia REST API (returns thumbnail) and
+  // cached per species. Falls back to a plain "no image" stub if the
+  // species has no Wikipedia page or image load fails.
+  const speciesImageCache = new Map();  // species -> url|null|"loading"
+  let _speciesTooltipEl = null;
+  function _ensureSpeciesTooltip() {
+    if (_speciesTooltipEl) return _speciesTooltipEl;
+    const t = document.createElement("div");
+    t.className = "species-tooltip";
+    t.innerHTML =
+      '<div class="stt-head"><span class="stt-name"></span><span class="stt-tier"></span></div>' +
+      '<div class="stt-img-wrap"><span class="stt-img-fallback">loading...</span></div>' +
+      '<div class="stt-line"><span class="stt-label">Biomes:</span><span class="stt-biomes"></span></div>' +
+      '<div class="stt-line stt-status"></div>';
+    document.body.appendChild(t);
+    _speciesTooltipEl = t;
+    return t;
+  }
+  // Local image lookup: we ship pre-fetched thumbnails in
+  // web/assets/dinos/<species>.jpg (run scripts/fetch_dino_images.py to
+  // regenerate). Lowercased species name = filename slug. Image element
+  // onerror swaps to the "no image" fallback if a species has no local file.
+  function _localSpeciesImageUrl(species) {
+    const slug = String(species).toLowerCase().replace(/[^a-z0-9]/g, "");
+    return `assets/dinos/${slug}.jpg`;
+  }
+  function _showSpeciesTooltip(el, e) {
+    const species = el.dataset.species;
+    const tier    = el.dataset.tier || "?";
+    const biomes  = el.dataset.biomes || "?";
+    const isAi    = el.dataset.kind === "ai";
+    if (!species) return;
+    const tip = _ensureSpeciesTooltip();
+    tip.querySelector(".stt-name").textContent  = species;
+    const tierEl = tip.querySelector(".stt-tier");
+    tierEl.textContent = tier === "alpha" ? "α" : tier === "beta" ? "β" : tier === "gamma" ? "γ" : "?";
+    tierEl.className = "stt-tier tier-" + tier;
+    tip.querySelector(".stt-biomes").textContent = " " + biomes;
+    const status = tip.querySelector(".stt-status");
+    if (isAi) {
+      status.innerHTML = '<span class="stt-label">Status:</span><span class="stt-status-ai">AI / ambient — spawn markers on map</span>';
+    } else {
+      status.innerHTML = '<span class="stt-label">Status:</span><span class="stt-status-player">Player-controlled — hunt other players</span>';
+    }
+    // Image from local pre-fetched assets/dinos/<slug>.jpg. If the file
+    // doesn't exist, onerror swaps to the "no image" stub so the tooltip
+    // still shows biomes + status without a broken image icon.
+    const wrap = tip.querySelector(".stt-img-wrap");
+    const url = _localSpeciesImageUrl(species);
+    wrap.innerHTML = '<img class="stt-img" alt="" loading="lazy">';
+    const img = wrap.querySelector("img");
+    img.onerror = () => { wrap.innerHTML = '<span class="stt-img-fallback">no image</span>'; };
+    img.src = url;
+    // Position: anchor below-right of the hovered element, clamp to viewport.
+    const r = el.getBoundingClientRect();
+    const tw = 240, th = 200;
+    let left = r.left + r.width / 2 - tw / 2;
+    let top  = r.bottom + 6;
+    if (left < 4) left = 4;
+    if (left + tw > window.innerWidth - 4) left = window.innerWidth - tw - 4;
+    if (top + th > window.innerHeight - 4) top = r.top - th - 6;
+    tip.style.left = left + "px";
+    tip.style.top  = top + "px";
+    tip.classList.add("visible");
+  }
+  function _hideSpeciesTooltip() {
+    if (_speciesTooltipEl) _speciesTooltipEl.classList.remove("visible");
+  }
+  // Delegate hover events from anywhere in the doc — works for chip
+  // tags AND the test panel rows since both carry [data-species].
+  document.addEventListener("mouseover", (e) => {
+    const tag = e.target.closest("[data-species]");
+    if (tag) _showSpeciesTooltip(tag, e);
+  });
+  document.addEventListener("mouseout", (e) => {
+    const tag = e.target.closest("[data-species]");
+    if (tag && !tag.contains(e.relatedTarget)) _hideSpeciesTooltip();
+  });
+
+  window.updateProfile = function updateProfile(profile) {
+    lastProfile = profile || null;
+    applyProfileAutoFilter(profile);
+    renderProfileChip(profile);
+  };
+
   function applyConfig(cfg) {
     const op = clamp(Number(cfg.opacity), 0.10, 1.00, 0.85);
     setBodyOpacity(op, false);
@@ -1918,6 +2076,11 @@
     // Trail visibility (default true for new users)
     const trailOn = cfg.trail_enabled !== false;
     setTrailEnabled(trailOn, false);
+
+    // Tab-status sync (OCR on Tab press)
+    const ts = cfg.tab_status_sync || {};
+    const tabCb = document.getElementById("tab-sync-toggle");
+    if (tabCb) tabCb.checked = !!ts.enabled;
 
     // Attach-to-game — restore last saved state. We call the Python
     // attach API rather than just flipping the UI, because the follower
@@ -2127,6 +2290,123 @@
     if (trailCb) {
       trailCb.addEventListener("change", (e) => {
         setTrailEnabled(!!e.target.checked, true);
+      });
+    }
+
+    // Tab→OCR capture — user toggles on, overlay grabs a screenshot and
+    // runs Windows OCR each Tab press. Needs a Python-side hotkey rebind
+    // after toggling, so we only push the config setting; the hook
+    // activates on next overlay launch.
+    const tabCb = document.getElementById("tab-sync-toggle");
+    if (tabCb) {
+      tabCb.addEventListener("change", (e) => {
+        callApi("set_tab_status_sync", !!e.target.checked, "");
+      });
+    }
+
+    // Auto-filter checkbox: when re-enabled, apply the most recent profile
+    // immediately so the user sees an instant effect without needing a new
+    // Tab capture.
+    const profileFilterCb = document.getElementById("profile-autofilter-toggle");
+    if (profileFilterCb) {
+      profileFilterCb.addEventListener("change", () => {
+        if (profileFilterCb.checked && lastProfile) {
+          applyProfileAutoFilter(lastProfile);
+        }
+      });
+    }
+
+    // "Test OCR now" — runs the full pipeline immediately and shows
+    // timing + parsed coords (or the failure stage + text preview) in a
+    // small inline readout. Full trace always goes to debug.log.
+    const testOcrBtn = document.getElementById("btn-test-ocr");
+    const testOcrOut = document.getElementById("ocr-test-result");
+    if (testOcrBtn && testOcrOut) {
+      testOcrBtn.addEventListener("click", async () => {
+        testOcrBtn.disabled = true;
+        const origLabel = testOcrBtn.textContent;
+        testOcrBtn.textContent = "Running...";
+        testOcrOut.className = "ocr-test-result ocr-running";
+        testOcrOut.textContent = "Capturing screen + running OCR (~1s)...";
+        try {
+          const r = await pywebview.api.test_ocr();
+          const esc = (s) => String(s).replace(/[&<>"']/g, c => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+          })[c]);
+          const fmtMatches = (m) => {
+            if (!m) return "";
+            const rows = [
+              ["Lat",  m.lat_match,  m.lat_value],
+              ["Long", m.long_match, m.long_value],
+              ["Alt",  m.alt_match,  m.alt_value],
+            ].map(([label, mat, val]) => {
+              if (mat == null) return `<div class="ocr-row miss"><b>${label}</b>: <span class="muted">no match</span></div>`;
+              return `<div class="ocr-row hit"><b>${label}</b>: <code>${esc(mat)}</code> &rarr; ${val}</div>`;
+            });
+            return `<div class="ocr-matches">${rows.join("")}</div>`;
+          };
+          // Profile breakdown: shows everything else OCR pulled off the
+          // Status Report — Diet line, AI prey w/ tier+biomes, player-only
+          // prey w/ biomes, and which food layers will auto-toggle.
+          const fmtProfile = (p) => {
+            if (!p || (!p.diet && !(p.preferred_food || []).length)) return "";
+            const tierGlyph = (t) => ({ alpha: "α", beta: "β", gamma: "γ" })[t] || "?";
+            const dietLine = p.diet
+              ? `<div class="ocr-row hit"><b>Diet</b>: <code>${esc(p.diet)}</code></div>`
+              : `<div class="ocr-row miss"><b>Diet</b>: <span class="muted">no match</span></div>`;
+            const layerLine = (p.food_keys && p.food_keys.length)
+              ? `<div class="ocr-row hit"><b>Auto-enable</b>: ${p.food_keys.map(k => `<code>${esc(k)}</code>`).join(" ")}</div>`
+              : `<div class="ocr-row miss"><b>Auto-enable</b>: <span class="muted">no AI prey in list</span></div>`;
+            const dataA = (prey, kind) =>
+              `data-species="${esc(prey.species)}" ` +
+              `data-tier="${esc(prey.tier)}" ` +
+              `data-biomes="${esc(prey.biomes.join(', ') || 'Anywhere')}" ` +
+              `data-kind="${kind}"`;
+            const aiRows = (p.ai_prey || []).map(prey =>
+              `<div class="ocr-row hit prey-detail prey-${prey.tier}" ${dataA(prey, "ai")}>` +
+              `<b>${tierGlyph(prey.tier)} ${esc(prey.species)}</b> ` +
+              `<span class="prey-meta">AI &middot; ${esc(prey.key)} &middot; ${esc(prey.biomes.join(', ') || 'Anywhere')}</span>` +
+              `</div>`
+            ).join("");
+            const playerRows = (p.player_prey || []).map(prey =>
+              `<div class="ocr-row hit prey-detail prey-${prey.tier} prey-player-row" ${dataA(prey, "player")}>` +
+              `<b>${tierGlyph(prey.tier)} ${esc(prey.species)}</b> ` +
+              `<span class="prey-meta">Player &middot; ${esc(prey.biomes.join(', ') || '?')}</span>` +
+              `</div>`
+            ).join("");
+            return `<div class="ocr-matches ocr-profile">` +
+                   `<div class="ocr-section-head">Profile</div>` +
+                   `${dietLine}${layerLine}${aiRows}${playerRows}</div>`;
+          };
+          if (r && r.ok && r.coords) {
+            testOcrOut.className = "ocr-test-result ocr-ok";
+            const tot = (r.timings_ms && r.timings_ms.total) || 0;
+            testOcrOut.innerHTML =
+              `<strong>OK</strong> — coords: x=${r.coords.x.toFixed(1)}, ` +
+              `y=${r.coords.y.toFixed(1)} (${tot} ms total). ` +
+              `Player dot updated.${fmtMatches(r.matches)}${fmtProfile(r.profile)}`;
+          } else {
+            testOcrOut.className = "ocr-test-result ocr-fail";
+            const stage = r && r.stage ? r.stage : "unknown";
+            const err = r && r.error ? r.error : "no result returned";
+            let preview = "";
+            if (r && r.text_preview) {
+              const p = r.text_preview.length > 120
+                ? r.text_preview.slice(0, 120) + "..."
+                : r.text_preview;
+              preview = `<br><span class="ocr-preview">OCR saw: ${p.replace(/</g,"&lt;")}</span>`;
+            }
+            testOcrOut.innerHTML =
+              `<strong>FAIL</strong> at stage <code>${stage}</code>:<br>${err}` +
+              `${fmtMatches(r.matches)}${fmtProfile(r.profile)}${preview}`;
+          }
+        } catch (e) {
+          testOcrOut.className = "ocr-test-result ocr-fail";
+          testOcrOut.textContent = "Bridge error: " + (e && e.message || e);
+        } finally {
+          testOcrBtn.disabled = false;
+          testOcrBtn.textContent = origLabel;
+        }
       });
     }
     const clearTrailBtn = document.getElementById("btn-clear-trail");

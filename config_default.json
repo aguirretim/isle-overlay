@@ -8,6 +8,7 @@
   "attached": false,
   "attach_fit": false,
   "trail_enabled": true,
+  "tab_status_sync": { "enabled": false, "copy_location_key": "" },
   "hotkeys":    { "toggle": "ctrl+alt+m", "recenter": "ctrl+alt+r" },
   "clipboard":  { "autostart": true, "poll_ms": 300 },
   "layers":     { "sanctuaries": true, "wallows": true, "salt_licks": true, "migrations": true, "areas": true, "landmarks": true },

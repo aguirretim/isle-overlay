@@ -1,0 +1,712 @@
+"""
+status_ocr.py — capture The Isle's Status Report screen + OCR the coords.
+
+EAC-safe: this is pure observation. We take a screenshot of the DESKTOP
+(not the game process) and run Windows' built-in OCR engine on the pixels.
+No injection, no hooks, no game-process reads, no synthesized input.
+Requires Windows 10/11 (Windows.Media.Ocr ships with the OS).
+
+Flow:
+    user presses Tab in-game
+      → HotkeyManager's global listener fires
+      → this module captures the full screen ~300 ms later
+      → Windows OCR extracts text
+      → regex pulls Lat / Long / Alt numbers
+      → caller pushes (x, y, z) into the overlay via window.updatePlayer
+
+Dependencies (added to requirements.txt):
+  - winsdk  — Python bindings to Windows Runtime APIs (includes the OCR
+              engine under winsdk.windows.media.ocr). Ships the runtime;
+              zero external install required.
+  - Pillow  — already a script-only dep; now promoted to core because
+              ImageGrab.grab() is our screen-capture path.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+import re
+from typing import Optional, Tuple
+
+log = logging.getLogger("isle-overlay.ocr")
+
+
+# --------------------------------------------------------------------- #
+# Coord extraction
+# --------------------------------------------------------------------- #
+
+# Matches "Lat: 298,261.122" with tolerance for OCR noise:
+#   - thousands separators may be commas OR spaces (OCR dropped them)
+#   - minus may be Unicode minus (−) or hyphen (-)
+# Groups the signed decimal number.
+_NUM = r"([−\-]?\s*[\d][\d,\s]*(?:\.\d+)?)"
+# Stricter labels — require the full word so we don't mismatch:
+#   "Lat" must include both the 'a' and 't' (not just "Lt")
+#   "Long" must include 'o' and at least one of 'n','g' (handles "Lon"/"Long")
+#   "Alt" must include 'l' and 't' (handles "AIt", "Ait" common OCR slips
+#   on the lowercase 'l' which often becomes I/i/1)
+_LAT_RE  = re.compile(rf"\bL[aou][ti]\b\s*[:.]?\s*{_NUM}", re.IGNORECASE)
+_LONG_RE = re.compile(rf"\bL[o0c][nm][gq]?\b\s*[:.]?\s*{_NUM}", re.IGNORECASE)
+_ALT_RE  = re.compile(rf"\bA[li1I][ti]\b\s*[:.]?\s*{_NUM}",  re.IGNORECASE)
+
+# --------------------------------------------------------------------- #
+# Profile parsing — Diet + Preferred Food list
+# --------------------------------------------------------------------- #
+#
+# The Status Report screen shows much more than just coords:
+#   - Diet (Carnivore / Herbivore / Omnivore)        -> drives bulk filter
+#   - Preferred Food entries with α/β/γ tier markers -> drives per-species
+#                                                       auto-toggle
+# We parse what we can; fields we miss are simply omitted from the result
+# and the JS side falls back to its existing layer settings.
+
+_DIET_RE = re.compile(r"\bDi[ae]t\s*[:.]?\s*(Carnivore|Herbivore|Omnivore)", re.IGNORECASE)
+
+# Each preferred-food line looks like:  "α Pachycephalosaurus, Located: Coastal"
+# OCR commonly mis-reads the Greek tier symbol AND truncates long species
+# names. The strategy: anchor on "Located:" (5 chars, mixed case, very
+# distinctive — OCR rarely loses it), then walk back for the species and
+# tier glyph. Worst-case if the tier glyph is unrecognized we tag "?" and
+# still capture species + biomes.
+#
+# alpha = α / a / A / @ / e (curve mis-read)
+# beta  = β / B / 8 / ß / 6 (looks like B with bottom curve)
+# gamma = γ / y / Y / r / V (curve mis-read)
+_TIER_MAP = {
+    "α": "alpha", "a": "alpha", "A": "alpha", "@": "alpha",
+    "β": "beta",  "B": "beta",  "8": "beta",  "ß": "beta", "6": "beta",
+    "γ": "gamma", "y": "gamma", "Y": "gamma",
+}
+# Find every "X SpeciesName, Located: biomes" entry.
+# - tier: ONE specific glyph followed by REQUIRED whitespace (the
+#   whitespace requirement is what stops us from eating the species'
+#   first letter when the tier glyph was lost in OCR).
+# - species: 3-30 letters, must START a word (lookbehind on non-letter)
+#   so we don't latch onto suffixes mid-word.
+# - biomes: stops at newline OR start of next entry (whitespace + capital
+#   letter) OR a large whitespace gap.
+_TIER_CHARS = "αβγaABßy8YqQrRoO6@*ξ"
+# Biome list ends when we see the START of the NEXT preferred-food entry.
+# Three forms of "next entry":
+#   1. " <tier_glyph> <Cap>"  (clean: "  a Boar,...")
+#   2. " <Cap><lowers>, Located:"  (no tier; species followed by Located)
+#   3. Newline OR 3+ spaces (paragraph break)
+# Critically we do NOT stop on every "\s+[A-Z][a-z]" because biome words
+# like "Land" in "All Land Biomes" would falsely terminate the list.
+_BIOME_END = (
+    r"(?=[\n\r]|$"
+    r"|\s+[" + _TIER_CHARS + r"]\s+[A-Z]"
+    r"|\s+[A-Z][a-zA-Z]{2,29}\s*[,.]?\s*L[o0]cated"
+    r"|\s{3,})"
+)
+_FOOD_RE = re.compile(
+    r"(?<![A-Za-z])"
+    r"(?:(?P<tier>[" + _TIER_CHARS + r"])\s+)?"
+    r"(?P<species>[A-Za-z][A-Za-z]{2,29})"
+    r"\s*[,.]?\s*"
+    r"L[o0]cated\s*[:.;]?\s*"
+    r"(?P<biomes>[A-Za-z][A-Za-z, ]*?)"
+    + _BIOME_END,
+)
+
+# AI species we have actual food spawn markers for (food_<key> in pois.json).
+# When the preferred-food list mentions one of these, the JS side auto-enables
+# the matching layer. Lowercase singular = lookup key.
+#
+# IMPORTANT: Gallimimus is a PLAYABLE dino in The Isle: Evrima, NOT an AI
+# spawn. Per the wiki the only AI creatures are Boar, Deer, Goat, Taco
+# (Psittacosaurus), plus small ambient: Chicken, Crab, Fish, Frog, Rabbit,
+# Turtle, Gastropod. The food_galli markers in pois.json are historical Galli
+# sighting locations, not ambient AI — they stay as a manual layer but
+# Gallimimus is intentionally NOT auto-enabled from the Status Report.
+AI_PREY_TO_FOOD_KEY = {
+    "boar":         "food_boar",
+    "chicken":      "food_chicken",
+    "crab":         "food_crab",
+    "deer":         "food_deer",
+    "fish":         "food_fish",
+    "frog":         "food_frog",
+    "gastro":       "food_gastro",
+    "gastropod":    "food_gastro",
+    "goat":         "food_goat",
+    "rabbit":       "food_rabbit",
+    "taco":         "food_taco",
+    "psittacosaurus": "food_taco",  # in-game alt name
+    "turtle":       "food_turtle",
+}
+
+# Canonical display name per food_key — restores correct in-game spelling
+# when OCR mangled it (e.g. lowercase 'g' rounded loops read as 'c').
+FOOD_KEY_TO_DISPLAY = {
+    "food_boar":    "Boar",
+    "food_chicken": "Chicken",
+    "food_crab":    "Crab",
+    "food_deer":    "Deer",
+    "food_fish":    "Fish",
+    "food_frog":    "Frog",
+    "food_gastro":  "Gastropod",
+    "food_goat":    "Goat",
+    "food_rabbit":  "Rabbit",
+    "food_taco":    "Taco",
+    "food_turtle":  "Turtle",
+}
+
+# Species name fixes applied to ALL preferred-food entries (AI or player).
+# Key = lowercased OCR-output, value = correct in-game spelling.
+# Add entries here as we observe new OCR corruption patterns.
+SPECIES_NAME_FIXES = {
+    "callimimus":     "Gallimimus",   # 'g' -> 'c' OCR slip
+    "callirimus":     "Gallimimus",
+    "gallirimus":     "Gallimimus",
+    "omniraptor":     "Omniraptor",   # OCR sometimes downcases
+    "diabloceratops": "Diabloceratops",
+    "herrerasaurus":  "Herrerasaurus",
+    "tenontosaurus":  "Tenontosaurus",
+    "pachycephalosaurus": "Pachycephalosaurus",
+    "dryosaurus":     "Dryosaurus",
+    "maiasaura":      "Maiasaura",
+    "troodon":        "Troodon",
+}
+
+
+def _canonicalize_species(species: str) -> str:
+    """Normalize OCR-corrupted species names to their in-game spelling."""
+    fix = SPECIES_NAME_FIXES.get(species.lower())
+    if fix:
+        return fix
+    # Generic title-case fallback for all-lowercase OCR output.
+    if species.islower():
+        return species.title()
+    return species
+
+
+def extract_coords(text: str) -> Optional[Tuple[float, float, float]]:
+    """
+    Parse Lat / Long / Alt numbers out of raw OCR text. Returns
+    (x, y, z) in the same Unreal-cm coordinate system The Isle's
+    in-game Status Report displays and our clipboard watcher handles,
+    or None if the three labels aren't all present.
+    """
+    matches = extract_matches(text)
+    if matches.get("lat_value") is None or matches.get("long_value") is None:
+        return None
+    x = matches["lat_value"]
+    y = matches["long_value"]
+    z = matches.get("alt_value") or 0.0
+    BOUND = 2_500_000
+    if abs(x) > BOUND or abs(y) > BOUND:
+        log.debug("OCR bounds rejected: x=%s y=%s", x, y)
+        return None
+    return (x, y, z)
+
+
+_LOCATED_RE = re.compile(r"L[o0]cated\s*[:.;,]?\s*", re.IGNORECASE)
+# Walk-back from "Located:" to grab "[tier ]Species" — tier is OPTIONAL,
+# species starts at a word boundary, ends right before optional comma/period.
+_SPECIES_BEFORE_RE = re.compile(
+    r"(?:([" + _TIER_CHARS + r"])\s+)?([A-Za-z][A-Za-z]{2,29})\s*[,.]?\s*$"
+)
+# Used to find the next entry's species in the chunk between two Locateds.
+_SPECIES_TAIL_RE = re.compile(
+    r"(?:([" + _TIER_CHARS + r"])\s+)?([A-Za-z][A-Za-z]{2,29})\s*[,.]?\s*$"
+)
+
+
+def _match_ai_prey(species_lc: str) -> Optional[str]:
+    """Find the food_X layer key for a species name, tolerating OCR errors."""
+    if species_lc in AI_PREY_TO_FOOD_KEY:
+        return AI_PREY_TO_FOOD_KEY[species_lc]
+    # Strip dino suffixes (Pachycephalosaurus -> pachycephalo)
+    for suffix in ("saurus", "raptor", "ceratops", "mimus", "don", "saura"):
+        if species_lc.endswith(suffix):
+            stripped = species_lc[:-len(suffix)]
+            if stripped in AI_PREY_TO_FOOD_KEY:
+                return AI_PREY_TO_FOOD_KEY[stripped]
+    if len(species_lc) < 3:
+        return None
+    # Prefix match (Boa->Boar, Galli->Gallimimus)
+    for prey_name, prey_key in AI_PREY_TO_FOOD_KEY.items():
+        if prey_name.startswith(species_lc) or species_lc.startswith(prey_name):
+            return prey_key
+    # OCR character confusions: C<->G is the Gallimimus->Callimimus case
+    confusions = [("c", "g"), ("g", "c"), ("o", "0"), ("l", "1"), ("m", "n")]
+    for a, b in confusions:
+        swapped = species_lc.replace(a, b)
+        if swapped in AI_PREY_TO_FOOD_KEY:
+            return AI_PREY_TO_FOOD_KEY[swapped]
+        for prey_name, prey_key in AI_PREY_TO_FOOD_KEY.items():
+            if prey_name.startswith(swapped) or swapped.startswith(prey_name):
+                return prey_key
+    # difflib fuzzy match (Levenshtein-ish) as last resort
+    try:
+        import difflib
+        candidates = difflib.get_close_matches(
+            species_lc, list(AI_PREY_TO_FOOD_KEY.keys()), n=1, cutoff=0.75,
+        )
+        if candidates:
+            return AI_PREY_TO_FOOD_KEY[candidates[0]]
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _infer_tiers_by_position(entries: list) -> None:
+    """
+    Greek α/β/γ glyphs are lost by Windows OCR almost every time. The
+    Status Report shows preferred-food entries in tier order (α, β, γ
+    top-to-bottom), so we infer the tier by index when none was captured.
+
+    For 11 entries (the typical Carnivore list) the split is 4-4-3.
+    For other counts we use roughly equal thirds with the remainder
+    falling into γ.
+    Mutates ``entries`` in place — only fills entries whose tier is "?".
+    """
+    if not entries:
+        return
+    n = len(entries)
+    # Pick split sizes: prefer 4-4-3 for n=11, else equal thirds + remainder.
+    if n == 11:
+        sizes = [4, 4, 3]
+    elif n == 9:
+        sizes = [3, 3, 3]
+    elif n == 6:
+        sizes = [2, 2, 2]
+    elif n == 3:
+        sizes = [1, 1, 1]
+    else:
+        third = max(1, n // 3)
+        sizes = [third, third, n - 2 * third]
+    tier_seq = (["alpha"] * sizes[0]) + (["beta"] * sizes[1]) + (["gamma"] * sizes[2])
+    for i, e in enumerate(entries[:len(tier_seq)]):
+        if e["tier"] == "?":
+            e["tier"] = tier_seq[i]
+
+
+def extract_profile(text: str) -> dict:
+    """
+    Pull non-coord profile fields from the Status Report screen.
+    Returns a dict with diet, preferred_food list, plus a derived
+    food_keys list of pois.json layer keys to auto-enable for AI prey.
+
+    Failure-tolerant: any field we can't find is omitted, never raises.
+    """
+    out: dict = {
+        "diet": None,
+        "preferred_food": [],
+        "food_keys": [],
+        "ai_prey": [],
+        "player_prey": [],
+    }
+    if not text:
+        return out
+
+    md = _DIET_RE.search(text)
+    if md:
+        out["diet"] = md.group(1).title()
+
+    # Find all "Located:" anchor positions — most reliable landmark.
+    located_matches = list(_LOCATED_RE.finditer(text))
+    seen_species = set()
+    for i, lm in enumerate(located_matches):
+        # 1) Walk back from "Located" to grab the species + optional tier.
+        before = text[:lm.start()]
+        # Trim a "Preferred Food:" header and similar leading noise.
+        sp = _SPECIES_BEFORE_RE.search(before)
+        if not sp:
+            continue
+        tier_raw = sp.group(1)
+        species = sp.group(2).strip()
+        if species.lower() in seen_species:
+            continue
+        seen_species.add(species.lower())
+        # Skip noise words that aren't actual species names.
+        if species.lower() in ("preferred", "food", "located", "data", "report"):
+            continue
+
+        # 2) Walk forward to grab biomes until the start of the next entry.
+        biome_start = lm.end()
+        if i + 1 < len(located_matches):
+            biome_chunk = text[biome_start:located_matches[i + 1].start()]
+            # Strip the next entry's species from the tail.
+            tail = _SPECIES_TAIL_RE.search(biome_chunk)
+            if tail:
+                biome_chunk = biome_chunk[:tail.start()]
+        else:
+            # Last entry: stop at the next obvious section header.
+            biome_chunk = text[biome_start:biome_start + 200]
+            stop = re.search(r"\b(Growth|Back|Mating|Asset|Weight|Bite)\b", biome_chunk)
+            if stop:
+                biome_chunk = biome_chunk[:stop.start()]
+
+        # Split biomes on commas OR periods; drop short/numeric noise.
+        raw_biomes = re.split(r"[,.]", biome_chunk)
+        biomes = []
+        for b in raw_biomes:
+            b = b.strip(" .,;:")
+            if not b or len(b) < 2 or b.isdigit():
+                continue
+            biomes.append(b)
+
+        tier = _TIER_MAP.get(tier_raw, "?") if tier_raw else "?"
+        out["preferred_food"].append({
+            "tier": tier, "species": species, "biomes": biomes,
+        })
+
+    # 3) When OCR lost the tier glyphs (the common case), infer by index.
+    _infer_tiers_by_position(out["preferred_food"])
+
+    # 4) Canonicalize every species name (AI or player) so the chip +
+    #    test panel show in-game spellings, then bucket into AI prey
+    #    (= layers we can auto-toggle) vs player-only (= must be hunted
+    #    from other players, no auto-toggle).
+    for e in out["preferred_food"]:
+        e["species"] = _canonicalize_species(e["species"])
+        food_key = _match_ai_prey(e["species"].lower())
+        if food_key:
+            # AI match — also use the canonical FOOD_KEY display name
+            # (covers cases like "Boa" being matched via prefix).
+            display = FOOD_KEY_TO_DISPLAY.get(food_key, e["species"])
+            e["species"] = display
+            if food_key not in out["food_keys"]:
+                out["food_keys"].append(food_key)
+            out["ai_prey"].append({
+                "species": display, "tier": e["tier"],
+                "key": food_key, "biomes": e["biomes"],
+            })
+        else:
+            out["player_prey"].append({
+                "species": e["species"], "tier": e["tier"], "biomes": e["biomes"],
+            })
+
+    return out
+
+
+def extract_matches(text: str) -> dict:
+    """
+    Return a dict with the matched substring + parsed value for each label.
+    Used by diagnose() so the user can see which numbers got picked up as
+    Lat/Long/Alt — handy when OCR mis-labels and the player dot lands in
+    the wrong place.
+
+    Keys: lat_match, lat_value, long_match, long_value, alt_match, alt_value.
+    Match strings are the full label+number substring (e.g. "Lat: 298,261.122").
+    Values are floats (or None if parse failed).
+    """
+    out = {
+        "lat_match": None, "lat_value": None,
+        "long_match": None, "long_value": None,
+        "alt_match": None, "alt_value": None,
+    }
+    if not text:
+        return out
+
+    def _f(s: str) -> Optional[float]:
+        # The Isle's Status Report always displays coords with EXACTLY 3
+        # decimal places (e.g. "291,156.289"). OCR routinely confuses ',' / '.'
+        # and sometimes drops one of them — so a real "-320,196.925" can come
+        # back as "-320.196925" (comma->period, period eaten), which naively
+        # parses to -320.2 instead of -320196.925.
+        # Fix by stripping everything but digits and the leading sign, then
+        # placing the decimal point 3 chars from the right.
+        s = s.replace("\u2212", "-").strip()
+        sign = -1.0 if s.startswith("-") else 1.0
+        if s and s[0] in "+-":
+            s = s[1:]
+        digits = "".join(c for c in s if c.isdigit())
+        if not digits:
+            return None
+        if len(digits) <= 3:
+            return sign * float("0." + digits.zfill(3))
+        return sign * float(digits[:-3] + "." + digits[-3:])
+
+    for key, regex in (("lat", _LAT_RE), ("long", _LONG_RE), ("alt", _ALT_RE)):
+        m = regex.search(text)
+        if m:
+            out[f"{key}_match"] = m.group(0).strip()
+            out[f"{key}_value"] = _f(m.group(1))
+    return out
+
+
+# --------------------------------------------------------------------- #
+# Screen capture + Windows OCR
+# --------------------------------------------------------------------- #
+
+def _pil_to_png_bytes(img) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+async def _ocr_bytes_async(png_bytes: bytes) -> str:
+    """Windows.Media.Ocr pipeline. Returns the recognized text."""
+    # Imported lazily so the rest of the app still boots on machines
+    # without winsdk installed (e.g. CI, Linux dev).
+    from winsdk.windows.graphics.imaging import BitmapDecoder
+    from winsdk.windows.media.ocr import OcrEngine
+    from winsdk.windows.storage.streams import (
+        DataWriter, InMemoryRandomAccessStream,
+    )
+
+    # Write bytes into an in-memory WinRT stream.
+    # winsdk 1.0.0b10's write_bytes expects a real bytes/bytearray object;
+    # passing list(png_bytes) raises "a bytes-like object is required, not list".
+    stream = InMemoryRandomAccessStream()
+    writer = DataWriter(stream.get_output_stream_at(0))
+    writer.write_bytes(png_bytes)
+    await writer.store_async()
+    await writer.flush_async()
+    writer.detach_stream()
+    stream.seek(0)
+
+    decoder = await BitmapDecoder.create_async(stream)
+    bitmap  = await decoder.get_software_bitmap_async()
+    engine  = OcrEngine.try_create_from_user_profile_languages()
+    if engine is None:
+        raise RuntimeError(
+            "Windows OCR engine not available — install an OCR language pack "
+            "in Settings → Apps → Optional features → Add a feature → search 'OCR'."
+        )
+    result = await engine.recognize_async(bitmap)
+    return result.text or ""
+
+
+def capture_and_extract(
+    save_debug_image: bool = False,
+    crop_rect: Optional[Tuple[int, int, int, int]] = None,
+) -> Optional[dict]:
+    """
+    Grab the screen (or just ``crop_rect`` = (left, top, right, bottom) if
+    given), OCR it, return ``{coords: (x,y,z), profile: {...}}`` if the
+    Status Report coords were on screen. Returns None on any failure
+    (engine missing, capture blocked, text not present, parse failure) —
+    caller logs. ``profile`` may be empty (no diet/food parsed) but coords
+    presence is the gating condition.
+
+    Cropping to the game window dramatically improves OCR quality because
+    desktop noise (overlays, browsers, Discord) no longer competes for OCR
+    attention and species names in the Preferred Food column don't get
+    truncated by adjacent text.
+
+    This is a blocking function intended to be called from a background
+    thread so Tab's own delivery to the game isn't delayed.
+
+    Logs every stage (capture dims, OCR timing, recognized text length,
+    regex match results) so the debug.log trail makes it obvious whether
+    OCR is working and WHAT it saw.
+
+    If ``save_debug_image`` is True OR env var ISLE_OVERLAY_OCR_DEBUG=1,
+    the captured screenshot is saved to ./debug_ocr.png for inspection.
+    """
+    import os
+    import time as _time
+
+    save_debug = save_debug_image or os.environ.get("ISLE_OVERLAY_OCR_DEBUG") == "1"
+
+    t0 = _time.perf_counter()
+    log.info("OCR: starting capture+extract pipeline")
+
+    try:
+        from PIL import ImageGrab
+    except ImportError:
+        log.warning("OCR: Pillow not installed — `pip install -r requirements.txt`")
+        return None
+
+    # --- Stage 1: screen capture ---
+    t_cap_start = _time.perf_counter()
+    try:
+        if crop_rect is not None:
+            img = ImageGrab.grab(bbox=crop_rect, all_screens=True)
+        else:
+            img = ImageGrab.grab(all_screens=True)
+    except Exception as e:  # noqa: BLE001
+        log.warning("OCR: screen capture failed: %s", e)
+        return None
+    t_cap_ms = (_time.perf_counter() - t_cap_start) * 1000.0
+
+    w, h = img.size
+    log.info(
+        "OCR: captured %dx%d %s in %.0f ms",
+        w, h, "game-window crop" if crop_rect else "desktop", t_cap_ms,
+    )
+
+    if save_debug:
+        try:
+            img.save("debug_ocr.png")
+            log.info("OCR: debug image saved to debug_ocr.png")
+        except Exception as e:  # noqa: BLE001
+            log.warning("OCR: debug image save failed: %s", e)
+
+    # --- Stage 2: PNG encode ---
+    try:
+        png = _pil_to_png_bytes(img)
+        log.debug("OCR: encoded %d-byte PNG", len(png))
+    except Exception as e:  # noqa: BLE001
+        log.warning("OCR: PNG encode failed: %s", e)
+        return None
+
+    # --- Stage 3: OCR (Windows Media OCR) ---
+    t_ocr_start = _time.perf_counter()
+    try:
+        # Fresh event loop per call — OCR isn't high-rate, and keeping a
+        # long-lived loop across threads gets messy fast.
+        loop = asyncio.new_event_loop()
+        try:
+            text = loop.run_until_complete(_ocr_bytes_async(png))
+        finally:
+            loop.close()
+    except ImportError:
+        log.warning("OCR: winsdk not installed — `pip install winsdk`")
+        return None
+    except Exception as e:  # noqa: BLE001
+        log.warning("OCR: engine failed: %s", e)
+        return None
+    t_ocr_ms = (_time.perf_counter() - t_ocr_start) * 1000.0
+
+    text = text or ""
+    text_oneline = " ".join(text.split())
+    log.info("OCR: engine returned %d chars in %.0f ms",
+             len(text), t_ocr_ms)
+    log.info("OCR: text[:240]: %r",
+             text_oneline[:240] + ("..." if len(text_oneline) > 240 else ""))
+
+    # --- Stage 4: regex parse ---
+    t_parse_start = _time.perf_counter()
+    coords = extract_coords(text)
+    t_parse_ms = (_time.perf_counter() - t_parse_start) * 1000.0
+
+    total_ms = (_time.perf_counter() - t0) * 1000.0
+
+    if coords is None:
+        log.warning(
+            "OCR: parse FAILED — Lat/Long not found. "
+            "total=%.0f ms (cap=%.0f + ocr=%.0f + parse=%.1f). "
+            "Check text preview above; if it's blank, the Status "
+            "Report wasn't on screen. If it contains numbers but no "
+            "'Lat'/'Long' labels, check the screen resolution "
+            "against your game window.",
+            total_ms, t_cap_ms, t_ocr_ms, t_parse_ms,
+        )
+        return None
+
+    x, y, z = coords
+    profile = extract_profile(text)
+    log.info(
+        "OCR: parsed coords x=%.3f y=%.3f z=%.3f  "
+        "(total %.0f ms: cap=%.0f + ocr=%.0f + parse=%.1f)",
+        x, y, z, total_ms, t_cap_ms, t_ocr_ms, t_parse_ms,
+    )
+    if profile.get("diet") or profile.get("preferred_food"):
+        log.info(
+            "OCR: profile diet=%s  AI prey=%s  player prey=%d",
+            profile.get("diet"),
+            [p["species"] for p in profile["ai_prey"]],
+            len(profile["player_prey"]),
+        )
+    return {"coords": coords, "profile": profile}
+
+
+def diagnose(crop_rect: Optional[Tuple[int, int, int, int]] = None) -> dict:
+    """
+    User-facing OCR diagnostic. Returns a dict with every stage's result
+    + timings so the JS side can render it in a popup or the console.
+
+    Called by the "Test OCR now" button in the overlay UI. Pass ``crop_rect``
+    (left, top, right, bottom) to limit OCR to the game window — same crop
+    the live Tab capture uses.
+    """
+    import time as _time
+    t0 = _time.perf_counter()
+    out: dict = {
+        "ok": False,
+        "stage": "start",
+        "coords": None,
+        "text_preview": "",
+        "text_length": 0,
+        "image_size": None,
+        "crop_rect": list(crop_rect) if crop_rect else None,
+        "timings_ms": {},
+        "error": None,
+    }
+
+    # Pillow
+    try:
+        from PIL import ImageGrab
+    except ImportError as e:
+        out["stage"] = "import_pillow"
+        out["error"] = f"Pillow missing: {e}. Run: pip install -r requirements.txt"
+        return out
+
+    # winsdk
+    try:
+        from winsdk.windows.media.ocr import OcrEngine  # noqa: F401
+    except ImportError as e:
+        out["stage"] = "import_winsdk"
+        out["error"] = (
+            f"winsdk missing: {e}. Run: pip install winsdk==1.0.0b10"
+        )
+        return out
+
+    # Capture
+    t1 = _time.perf_counter()
+    try:
+        if crop_rect is not None:
+            img = ImageGrab.grab(bbox=crop_rect, all_screens=True)
+        else:
+            img = ImageGrab.grab(all_screens=True)
+    except Exception as e:  # noqa: BLE001
+        out["stage"] = "capture"
+        out["error"] = f"Screen capture failed: {e}"
+        return out
+    out["timings_ms"]["capture"] = round((_time.perf_counter() - t1) * 1000.0, 1)
+    out["image_size"] = list(img.size)
+
+    # OCR
+    t2 = _time.perf_counter()
+    try:
+        png = _pil_to_png_bytes(img)
+        loop = asyncio.new_event_loop()
+        try:
+            text = loop.run_until_complete(_ocr_bytes_async(png)) or ""
+        finally:
+            loop.close()
+    except RuntimeError as e:
+        out["stage"] = "ocr_engine"
+        out["error"] = (
+            f"{e}  (Install via Settings > Apps > Optional features > "
+            "Add a feature > search 'OCR')"
+        )
+        return out
+    except Exception as e:  # noqa: BLE001
+        out["stage"] = "ocr"
+        out["error"] = f"OCR failed: {e}"
+        return out
+    out["timings_ms"]["ocr"] = round((_time.perf_counter() - t2) * 1000.0, 1)
+    preview = " ".join(text.split())
+    out["text_length"] = len(preview)
+    out["text_preview"] = preview[:400]
+
+    # Parse — capture per-label matches so the user can see which substring
+    # was picked up for each axis. Lets you spot mis-matches like "Long"
+    # being read as "Lonq" and missed, or Alt being matched as Lat.
+    t3 = _time.perf_counter()
+    matches = extract_matches(text)
+    coords = extract_coords(text)
+    out["timings_ms"]["parse"] = round((_time.perf_counter() - t3) * 1000.0, 1)
+    out["timings_ms"]["total"] = round((_time.perf_counter() - t0) * 1000.0, 1)
+    out["matches"] = matches
+
+    if coords is None:
+        out["stage"] = "parse"
+        missing = [k for k in ("lat", "long") if matches.get(f"{k}_value") is None]
+        out["error"] = (
+            f"OCR returned text but {'/'.join(missing) or 'Lat/Long'} not matched. "
+            "Make sure the Status Report screen is open and visible."
+        )
+        return out
+
+    out["ok"] = True
+    out["stage"] = "done"
+    out["coords"] = {"x": coords[0], "y": coords[1], "z": coords[2]}
+    out["profile"] = extract_profile(text)
+    return out

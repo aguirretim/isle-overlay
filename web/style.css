@@ -994,6 +994,224 @@ body.compact-mode .btn-compact {
   opacity: 0.65;
 }
 
+/* Tab→Copy-Location sync row in Display section */
+.tab-sync-row {
+  padding: 4px 4px 4px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tab-sync-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.tab-sync-note {
+  font-size: 9px;
+  color: var(--muted);
+  padding-left: 16px;
+  line-height: 1.35;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.tab-sync-test-row {
+  padding-left: 16px;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.btn-test-ocr {
+  align-self: flex-start;
+  background: var(--dgreen2);
+  color: var(--lime);
+  border: 1px solid var(--dgreen);
+  padding: 3px 10px;
+  font-size: 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.btn-test-ocr:hover:not(:disabled) {
+  background: var(--dgreen);
+  color: #fff;
+  border-color: var(--lime);
+}
+.btn-test-ocr:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.ocr-test-result {
+  font-size: 10px;
+  line-height: 1.45;
+  padding: 4px 6px;
+  border-radius: 4px;
+  max-width: 100%;
+  word-break: break-word;
+  color: var(--muted);
+  display: none;
+}
+.ocr-test-result.ocr-running {
+  display: block;
+  background: rgba(126, 207, 74, 0.10);
+  color: var(--lime);
+  border: 1px dashed var(--dgreen);
+}
+.ocr-test-result.ocr-ok {
+  display: block;
+  background: rgba(126, 207, 74, 0.15);
+  color: #c8ff8a;
+  border: 1px solid var(--lime-d);
+}
+.ocr-test-result.ocr-fail {
+  display: block;
+  background: rgba(255, 77, 77, 0.12);
+  color: #ff9090;
+  border: 1px solid var(--danger);
+}
+.ocr-test-result .ocr-preview {
+  display: inline-block;
+  margin-top: 3px;
+  font-family: "Consolas", monospace;
+  font-size: 9px;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.ocr-test-result code {
+  background: rgba(0,0,0,0.3);
+  padding: 0 3px;
+  border-radius: 2px;
+  font-family: "Consolas", monospace;
+}
+.ocr-matches {
+  margin-top: 6px;
+  padding: 4px 6px;
+  background: rgba(0,0,0,0.25);
+  border-radius: 3px;
+  font-family: "Consolas", monospace;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.ocr-matches .ocr-row { display: block; }
+.ocr-matches .ocr-row.hit  b { color: var(--lime, #7ecf4a); }
+.ocr-matches .ocr-row.miss b { color: var(--danger, #e26060); }
+.ocr-matches .ocr-row .muted { color: var(--muted, #8a8a8a); font-style: italic; }
+.ocr-matches.ocr-profile { margin-top: 4px; }
+.ocr-matches .ocr-section-head {
+  font-size: 9px; text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--muted, #8a8a8a); margin-bottom: 2px;
+}
+.ocr-matches .prey-detail {
+  display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap;
+}
+.ocr-matches .prey-detail b { font-weight: 600; }
+.ocr-matches .prey-detail.prey-alpha b { color: #ffd966; }
+.ocr-matches .prey-detail.prey-beta  b { color: #d0d0d0; }
+.ocr-matches .prey-detail.prey-gamma b { color: #cd7f32; }
+.ocr-matches .prey-detail .prey-meta {
+  color: var(--muted, #8a8a8a); font-style: italic; font-size: 9px;
+}
+.ocr-matches .prey-player-row { opacity: 0.65; }
+
+/* Profile auto-filter checkbox row + chip in the top bar.
+   Surfaces what the OCR pulled from the Status Report so the user sees
+   exactly which dino was detected and which prey types are highlighted. */
+.profile-filter-label {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 6px; font-size: 11px;
+  color: var(--muted, #c0c0c0);
+}
+.profile-chip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  max-width: 100%;
+  padding: 3px 8px; margin-right: 8px;
+  background: rgba(0,0,0,0.45);
+  border: 1px solid rgba(126,207,74,0.45);
+  border-radius: 4px;
+  font-size: 11px; line-height: 1.35;
+  color: var(--text, #e8e8e8);
+}
+.profile-chip.hidden { display: none; }
+.profile-chip.diet-carnivore { border-color: rgba(255,99,71,0.55); }
+.profile-chip.diet-herbivore { border-color: rgba(126,207,74,0.55); }
+.profile-chip.diet-omnivore  { border-color: rgba(255,176,71,0.55); }
+.profile-chip-diet {
+  font-weight: 700; text-transform: uppercase; font-size: 10px;
+  letter-spacing: 0.5px; padding: 1px 4px;
+  background: rgba(255,255,255,0.06); border-radius: 2px;
+}
+.profile-chip .prey-line {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+}
+.profile-chip .prey-line-label {
+  font-size: 9px; color: var(--muted, #999); margin-right: 2px;
+}
+.profile-chip .prey-tag {
+  display: inline-block; padding: 1px 5px; border-radius: 9px;
+  background: rgba(255,255,255,0.06);
+  font-family: "Consolas", monospace; font-size: 10px;
+}
+.profile-chip .prey-tag.prey-alpha { color: #ffd966; border: 1px solid rgba(255,217,102,0.4); }
+.profile-chip .prey-tag.prey-beta  { color: #c0c0c0; border: 1px solid rgba(192,192,192,0.4); }
+.profile-chip .prey-tag.prey-gamma { color: #cd7f32; border: 1px solid rgba(205,127,50,0.4); }
+.profile-chip .prey-tag.prey-player { opacity: 1; font-style: normal; }
+.profile-chip .prey-line-players { opacity: 1; }
+.profile-chip .prey-tag { cursor: help; }
+.profile-chip .prey-tag:hover { background: rgba(255,255,255,0.16); }
+.ocr-matches .prey-detail.prey-player-row { opacity: 1; }
+.ocr-matches .prey-detail { cursor: help; }
+.ocr-matches .prey-detail:hover { background: rgba(255,255,255,0.06); }
+
+/* Rich species tooltip — appears on hover over any .prey-tag or
+   .prey-detail row. Shows tier, biomes, AI-vs-player status, and a
+   thumbnail lazy-fetched from Wikipedia (with graceful no-image
+   fallback). Single floating element repositioned per hover. */
+.species-tooltip {
+  position: fixed; z-index: 9999;
+  display: none; flex-direction: column; gap: 6px;
+  width: 220px; padding: 8px;
+  background: rgba(18, 22, 18, 0.96);
+  border: 1px solid rgba(126,207,74,0.5);
+  border-radius: 5px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.6);
+  font-size: 11px; line-height: 1.4; color: #eee;
+  pointer-events: none;
+}
+.species-tooltip.visible { display: flex; }
+.species-tooltip .stt-head {
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+}
+.species-tooltip .stt-name { font-weight: 700; font-size: 13px; color: #fff; }
+.species-tooltip .stt-tier { font-family: "Consolas", monospace; font-size: 11px; }
+.species-tooltip .stt-tier.tier-alpha { color: #ffd966; }
+.species-tooltip .stt-tier.tier-beta  { color: #d0d0d0; }
+.species-tooltip .stt-tier.tier-gamma { color: #cd7f32; }
+.species-tooltip .stt-img-wrap {
+  width: 100%; height: 110px;
+  background: rgba(0,0,0,0.35);
+  border-radius: 3px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.species-tooltip .stt-img {
+  max-width: 100%; max-height: 100%; object-fit: contain;
+}
+.species-tooltip .stt-img-fallback {
+  font-size: 10px; color: #888; font-style: italic;
+}
+.species-tooltip .stt-line { display: block; }
+.species-tooltip .stt-label {
+  font-size: 9px; text-transform: uppercase; letter-spacing: 0.5px;
+  color: #999; margin-right: 4px;
+}
+.species-tooltip .stt-biomes { color: #c0e0a0; }
+.species-tooltip .stt-status-ai     { color: #ffd966; font-weight: 600; }
+.species-tooltip .stt-status-player { color: #ff80b0; font-weight: 600; }
+
 /* Clear-all button — destructive, armed-state flashes amber to indicate
    double-click-to-confirm before wiping pins. */
 .btn-clear-all {

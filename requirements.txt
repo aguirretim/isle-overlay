@@ -17,10 +17,18 @@ pyperclip==1.9.0
 # documented in README by I1.
 keyboard==0.13.5
 
+# pillow: screen capture via ImageGrab for the Tab→OCR status-report
+# feature (status_ocr.py) AND used by scripts/generate_gateway_map.py.
+# Promoted from optional → required since the OCR feature is part of
+# core overlay_app now.
+pillow==11.0.0
+
+# winsdk: Python bindings to Windows Runtime APIs. We use it for
+# Windows.Media.Ocr — built-in OCR engine (ships with Win10/11), no
+# external Tesseract install required. Feature in status_ocr.py.
+# If winsdk isn't available, the Tab→OCR capture simply no-ops with a
+# warning log entry; the rest of the overlay runs fine.
+winsdk==1.0.0b10
+
 # --- Optional: required ONLY to run scripts/generate_gateway_map.py ---
-# Pillow and NumPy are NOT needed to RUN the overlay. They are only used by
-# the one-shot procedural basemap generator in scripts/, which writes
-# web/assets/gateway.png. If you are just launching the overlay (overlay_app
-# .py), you can skip installing these. Pinned for reproducible map renders.
-pillow==11.0.0     # optional — required only to run scripts/generate_gateway_map.py
 numpy==2.1.3       # optional — required only to run scripts/generate_gateway_map.py

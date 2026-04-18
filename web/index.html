@@ -36,6 +36,8 @@
     </div>
 
     <div class="controls" data-no-drag>
+      <div id="profile-chip" class="profile-chip hidden" data-no-drag title="Auto-detected from your last Status Report capture. Click for full preferred-food breakdown."></div>
+
       <label class="ctrl opacity" title="Window transparency — makes the entire overlay see-through so you can see the game behind it (true native Win32 alpha, not CSS)">
         <span class="ctrl-label">Opacity</span>
         <span class="slider-row">
@@ -53,7 +55,7 @@
       </label>
 
       <div class="ctrl actions">
-        <button type="button" id="btn-layers" class="btn-layers" title="Show/hide POI layer menu" aria-expanded="false">Layers &#x25BE;</button>
+        <button type="button" id="btn-layers" class="btn-layers" title="Open menu: layer toggles, display preferences, food modes, trail controls, and OCR settings" aria-expanded="false">Menu &#x25BE;</button>
         <button type="button" id="btn-attach" class="btn-attach" title="Attach overlay to The Isle window (follows it as you move/resize the game)" aria-pressed="false">Attach</button>
         <button type="button" id="btn-recenter" title="Recenter on player (Ctrl+Alt+R)">Recenter</button>
         <button type="button" id="btn-clear-loc" class="btn-clear-loc" title="Clear all live location data: breadcrumb trail, heading, current player marker, and every Shift+Click target pin. Map POIs + layer choices stay. Click twice to confirm.">Clear</button>
@@ -73,10 +75,10 @@
     Hidden by default; opened via the "Layers" button.  Closes on outside-
     click or Esc (wired in map.js).
   -->
-  <aside id="layers-panel" class="layers-panel hidden" aria-label="POI layer toggles" role="dialog">
+  <aside id="layers-panel" class="layers-panel hidden" aria-label="Map layers and display options" role="dialog">
     <header class="layers-panel-head">
-      <strong>Layers</strong>
-      <button type="button" id="btn-layers-close" class="lp-close" aria-label="Close layer panel">&times;</button>
+      <strong>Menu</strong>
+      <button type="button" id="btn-layers-close" class="lp-close" aria-label="Close menu">&times;</button>
     </header>
 
     <details class="lp-group" open>
@@ -232,6 +234,19 @@
         <li class="trail-clear-row">
           <button type="button" id="btn-clear-trail" class="btn-clear-trail" title="Clear the breadcrumb trail only. Target pins + current position stay.">Clear trail</button>
           <button type="button" id="btn-clear-all" class="btn-clear-all" title="Wipe ALL live-location data: breadcrumb trail, heading, current player marker, and every Shift+Click target pin. Map POIs + layer choices are untouched.">Clear ALL</button>
+        </li>
+        <li class="tab-sync-row" title="When you press Tab in-game (opens the Status Report screen), the overlay captures a screenshot of your desktop and runs Windows OCR on the Lat/Long/Alt numbers — auto-updates your position without needing to click the coord text. Requires Windows 10/11 with an OCR language pack (Settings → Apps → Optional features → 'OCR'). Overlay restart needed after changing this toggle.">
+          <label class="tab-sync-label">
+            <input type="checkbox" id="tab-sync-toggle"> Auto-capture on Tab (OCR) <span class="info-badge" aria-hidden="true">?</span>
+          </label>
+          <div class="tab-sync-note">Requires restart after toggling. Runs Windows OCR on screenshot — no input sent to game.</div>
+          <div class="tab-sync-test-row">
+            <button type="button" id="btn-test-ocr" class="btn-test-ocr" title="Run an OCR capture right now (no restart needed). Shows whether the pipeline works + what text was recognized. Full details in debug.log.">Test OCR now</button>
+            <div id="ocr-test-result" class="ocr-test-result"></div>
+          </div>
+          <label class="profile-filter-label" title="When OCR captures the Status Report, automatically read the Diet line + Preferred Food list and turn on only the food layers that match your dino's prey (Boar, Deer, Galli, etc.). Player-only species are listed in the chip on the top bar. Toggle off to keep manual control of food layers.">
+            <input type="checkbox" id="profile-autofilter-toggle" checked> Auto-filter from Status Report
+          </label>
         </li>
         <li class="food-mode-row" title="Precise = individual letter markers per spawn (default, deep-dive). Zones = one cluster polygon per food group (quick orientation). Both = zones as context + precise markers on top.">
           <span class="food-mode-label">Food:</span>

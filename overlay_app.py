@@ -196,6 +196,27 @@ def _find_isle_hwnd() -> Optional[int]:
     return found[0] if found else None
 
 
+def _isle_is_foreground() -> bool:
+    """True only if The Isle is BOTH running AND the active foreground window.
+
+    Used to gate the Tab->OCR hook so we don't capture screenshots when the
+    user tabs in their browser, Discord, or any other app. The keyboard hook
+    is global by necessity (no in-game input API), so this filter is what
+    keeps it scoped to actual gameplay.
+    """
+    user32 = _win32_user32()
+    if not user32:
+        return False
+    isle = _find_isle_hwnd()
+    if not isle:
+        return False
+    try:
+        fg = user32.GetForegroundWindow()
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(fg) and int(fg) == int(isle)
+
+
 def _get_window_rect(hwnd: int):
     """Return (left, top, right, bottom) or None on failure."""
     user32 = _win32_user32()
@@ -824,6 +845,77 @@ class JsApi:
         self._mutate(lambda c: c.update({"trail_enabled": bool(on)}))
         return True
 
+    def test_ocr(self) -> dict:
+        """
+        Run a diagnostic OCR capture immediately and return a dict the
+        JS side can render. Works regardless of the tab_status_sync
+        setting — useful for verifying the pipeline before binding it
+        to a key. If coords are successfully extracted, they're also
+        pushed to the overlay via window.updatePlayer.
+        """
+        try:
+            from status_ocr import diagnose
+        except ImportError as e:
+            return {
+                "ok": False,
+                "stage": "import",
+                "error": f"status_ocr module not found: {e}",
+            }
+        # Same game-window crop as the live Tab capture — without it OCR
+        # picks up desktop noise and the Preferred Food column gets garbled.
+        crop = None
+        isle = _find_isle_hwnd()
+        if isle:
+            crop = _get_window_rect(isle)
+        result = diagnose(crop_rect=crop)
+        log.info("OCR test_ocr() result: ok=%s stage=%s coords=%s error=%s",
+                 result.get("ok"), result.get("stage"),
+                 result.get("coords"), result.get("error"))
+        # If coords parsed, also push them to the map so the user sees
+        # the dot move during the diagnostic. Same goes for the profile —
+        # firing it through updateProfile makes the auto-filter and chip
+        # respond identically to a real Tab capture.
+        if result.get("ok") and result.get("coords"):
+            c = result["coords"]
+            w = self._window()
+            if w is not None:
+                try:
+                    w.evaluate_js(
+                        f"window.updatePlayer && window.updatePlayer({c['x']}, {c['y']});"
+                    )
+                except Exception as e:  # noqa: BLE001
+                    log.debug("test_ocr → evaluate_js failed: %s", e)
+                profile = result.get("profile") or {}
+                if profile.get("diet") or profile.get("preferred_food"):
+                    try:
+                        import json as _json
+                        payload = _json.dumps(profile)
+                        w.evaluate_js(
+                            f"window.updateProfile && window.updateProfile({payload});"
+                        )
+                    except Exception as e:  # noqa: BLE001
+                        log.debug("test_ocr profile -> evaluate_js failed: %s", e)
+        return result
+
+    def set_tab_status_sync(self, enabled: bool, _copy_location_key: str = "") -> bool:
+        """
+        Persist the Tab→OCR-capture config. When `enabled` is True, every
+        Tab press triggers a desktop screenshot + Windows OCR pass that
+        reads the Lat/Long/Alt numbers off the in-game Status Report and
+        pushes them into the overlay. Takes effect on next hotkey register
+        (overlay restart rebinds the Tab hook).
+
+        The legacy `copy_location_key` argument is retained for API
+        backwards-compat but ignored — no key-forwarding happens anymore.
+        """
+        self._mutate(lambda c: c.update({
+            "tab_status_sync": {
+                "enabled": bool(enabled),
+                "copy_location_key": "",  # deprecated, keep key so schema stays stable
+            }
+        }))
+        return True
+
     # ----- Game attach (EAC-safe, out-of-process follower) ----- #
 
     def attach_to_isle(self, fit: bool = False) -> dict:
@@ -1085,6 +1177,32 @@ class HotkeyManager:
                     "ctrl+alt+down", lambda: self._bump_opacity(-0.05), suppress=False
                 )
             )
+
+            # Optional: OCR the Status Report screen when Tab is pressed.
+            # The Isle doesn't expose a Copy Location hotkey — the only way
+            # to get coords to the clipboard is clicking the Lat/Long text
+            # on the Tab menu. This hook captures the desktop + runs Windows
+            # OCR to read those numbers without needing a click.
+            # EAC-safe: we only read desktop pixels, never the game process.
+            tab_cfg = cfg.get("tab_status_sync", {}) or {}
+            tab_ocr_enabled = bool(tab_cfg.get("enabled", False))
+            if tab_ocr_enabled:
+                self._handles.append(
+                    keyboard.on_press_key(
+                        "tab", self._on_tab_status, suppress=False
+                    )
+                )
+                # Release handler powers double-tap detection: a real
+                # double-tap requires release-between, so this filters out
+                # Windows key-repeat (holding Tab fires press events at the
+                # OS auto-repeat rate which would otherwise look like spam).
+                self._handles.append(
+                    keyboard.on_release_key(
+                        "tab", self._on_tab_release, suppress=False
+                    )
+                )
+                log.info("Tab->OCR status-report capture registered")
+
             log.info(
                 "hotkeys registered: toggle=%s recenter=%s opacity=ctrl+alt+up/down",
                 toggle,
@@ -1124,6 +1242,175 @@ class HotkeyManager:
                 )
             except Exception as e:
                 log.debug("opacity js apply failed: %s", e)
+
+    # -- Tab → OCR status capture --------------------------------------- #
+    #
+    # Throttled to at most one fire per 1.5s so holding Tab doesn't spam
+    # the OCR engine (each OCR pass takes ~300-800 ms).
+    #
+    # Outlier rejection: OCR occasionally misreads a digit (e.g. ',' as '.'
+    # in '320,196.925'), producing a position hundreds of meters from the
+    # real one. We track the last accepted position and discard any new
+    # reading that implies impossible movement — > 300_000 unreal units
+    # within 30 seconds (well above any dino's sprint speed). After 30 s
+    # of no readings we accept anything (player may have legitimately
+    # traveled far between captures).
+
+    _tab_last_fire_ms: float = 0.0
+    _tab_last_press_ms: float = 0.0  # for double-tap detection
+    _tab_was_released: bool = True   # filters Windows key-auto-repeat
+    _tab_gen: int = 0                # bumped each press; OCR aborts on mismatch
+    _last_pos_xy = None       # last accepted (x, y), unreal units
+    _last_pos_t: float = 0.0  # monotonic seconds when accepted
+
+    _OUTLIER_MAX_DIST = 300_000.0  # ~300 m in-game; bigger than any sprint
+    _OUTLIER_TIME_WINDOW = 30.0    # seconds; beyond this, accept anything
+    _DOUBLE_TAP_MS = 400.0         # max gap between releases for double-tap
+
+    def _on_tab_release(self, event) -> None:  # keyboard.KeyboardEvent
+        self._tab_was_released = True
+
+    def _is_outlier(self, x: float, y: float, now_s: float) -> bool:
+        if self._last_pos_xy is None:
+            return False
+        dt = now_s - self._last_pos_t
+        if dt >= self._OUTLIER_TIME_WINDOW:
+            return False
+        px, py = self._last_pos_xy
+        dist = ((x - px) ** 2 + (y - py) ** 2) ** 0.5
+        return dist > self._OUTLIER_MAX_DIST
+
+    def _on_tab_status(self, event) -> None:  # keyboard.KeyboardEvent
+        # Filter Windows key-auto-repeat: in The Isle the user holds Tab
+        # to view the Status Report, which fires repeated press events at
+        # the OS auto-repeat rate (~30 Hz after a 250ms initial delay).
+        # A real double-tap requires a release between presses, so we only
+        # accept a press if the previous one was released.
+        if not self._tab_was_released:
+            return
+        self._tab_was_released = False
+
+        # Skip Alt+Tab / Ctrl+Tab / Shift+Tab / Win+Tab — only plain Tab
+        # opens The Isle's Status Report, and Alt+Tab in particular means
+        # the user is leaving the game window, not asking for coords.
+        for mod in ("alt", "ctrl", "shift", "windows"):
+            try:
+                if keyboard.is_pressed(mod):
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        # Hard gate: only react when The Isle is the active foreground
+        # window. The keyboard hook is global so without this we'd OCR the
+        # desktop every time the user hits Tab in their browser, IDE, etc.
+        if not _isle_is_foreground():
+            return
+        now_ms = time.monotonic() * 1000.0
+        delta = now_ms - self._tab_last_press_ms
+        self._tab_last_press_ms = now_ms
+        # Bump generation BEFORE the double-tap check so any in-flight OCR
+        # from the first press notices the mismatch and aborts.
+        self._tab_gen += 1
+        my_gen = self._tab_gen
+
+        # Double-tap (release-then-press within the window) clears all
+        # live location data — trail, player marker, target pins.
+        if 0.0 < delta < self._DOUBLE_TAP_MS:
+            log.info(
+                "Tab double-tap detected (%dms gap) -> clearAllLiveData",
+                int(delta),
+            )
+            w = self._api._window()
+            if w is not None:
+                try:
+                    w.evaluate_js(
+                        "window.clearAllLiveData && window.clearAllLiveData();"
+                    )
+                except Exception as e:  # noqa: BLE001
+                    log.debug("double-tap clear -> evaluate_js failed: %s", e)
+            # Reset position memory so the next OCR isn't compared against
+            # a stale 'last accepted' point.
+            self._last_pos_xy = None
+            self._last_pos_t = 0.0
+            return
+
+        if now_ms - self._tab_last_fire_ms < 1500.0:
+            return
+        self._tab_last_fire_ms = now_ms
+
+        # Run OCR in a background thread so Tab's own delivery to the game
+        # is never delayed (keyboard hook must return fast).
+        def _fire():
+            try:
+                # Let the status screen render before we capture. 300 ms
+                # is enough for the Tab menu fade-in animation.
+                time.sleep(0.30)
+                # Abort if a newer Tab press happened during the wait —
+                # most often a double-tap that just cleared the map; we
+                # don't want this stale OCR to undo the clear.
+                if self._tab_gen != my_gen:
+                    log.info(
+                        "OCR aborted (gen %d -> %d): newer Tab press",
+                        my_gen, self._tab_gen,
+                    )
+                    return
+                from status_ocr import capture_and_extract
+                # Crop OCR to The Isle's window so desktop UI (browsers,
+                # overlay, Discord) doesn't pollute the text and species
+                # names in the Preferred Food column don't get truncated.
+                crop = None
+                isle = _find_isle_hwnd()
+                if isle:
+                    crop = _get_window_rect(isle)
+                result = capture_and_extract(crop_rect=crop)
+                if not result:
+                    return
+                # Re-check after the OCR call too — capture+OCR takes
+                # 500-1500 ms during which the user could double-tap.
+                if self._tab_gen != my_gen:
+                    log.info(
+                        "OCR result discarded (gen %d -> %d): superseded by newer press",
+                        my_gen, self._tab_gen,
+                    )
+                    return
+                x, y, _z = result["coords"]
+                profile = result.get("profile") or {}
+                now_s = time.monotonic()
+                if self._is_outlier(x, y, now_s):
+                    px, py = self._last_pos_xy
+                    dist = ((x - px) ** 2 + (y - py) ** 2) ** 0.5
+                    log.warning(
+                        "OCR outlier rejected: jump=%.0f units in %.1fs from "
+                        "(%.0f, %.0f) to (%.0f, %.0f) — likely OCR misread, "
+                        "skipping updatePlayer",
+                        dist, now_s - self._last_pos_t, px, py, x, y,
+                    )
+                    return
+                self._last_pos_xy = (x, y)
+                self._last_pos_t = now_s
+                # Push through the same path clipboard updates use.
+                w = self._api._window()
+                if w is not None:
+                    try:
+                        w.evaluate_js(
+                            f"window.updatePlayer && window.updatePlayer({x}, {y});"
+                        )
+                        log.info("OCR updatePlayer(%s, %s)", x, y)
+                    except Exception as e:  # noqa: BLE001
+                        log.debug("OCR→evaluate_js failed: %s", e)
+                    # Push the parsed profile (diet + preferred food) so the
+                    # JS side can auto-toggle food layers and show the chip.
+                    if profile.get("diet") or profile.get("preferred_food"):
+                        try:
+                            import json as _json
+                            payload = _json.dumps(profile)
+                            w.evaluate_js(
+                                f"window.updateProfile && window.updateProfile({payload});"
+                            )
+                        except Exception as e:  # noqa: BLE001
+                            log.debug("OCR profile->evaluate_js failed: %s", e)
+            except Exception as e:  # noqa: BLE001
+                log.debug("tab→OCR capture failed: %s", e)
+        threading.Thread(target=_fire, name="tab-ocr", daemon=True).start()
 
 
 # --------------------------------------------------------------------- #
