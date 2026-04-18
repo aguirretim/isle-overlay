@@ -1972,7 +1972,7 @@
     const dietClass = diet ? `diet-${diet.toLowerCase()}` : "";
     const ai     = profile.ai_prey     || [];
     const player = profile.player_prey || [];
-    const tierGlyph = (t) => ({ alpha: "α", beta: "β", gamma: "γ" })[t] || "?";
+    const tierGlyph = (t) => ({ sanctuary: "★", alpha: "α", beta: "β", gamma: "γ" })[t] || "?";
     const dataAttrs = (p, kind) =>
       `data-species="${escapeHtml(p.species)}" ` +
       `data-tier="${escapeHtml(p.tier)}" ` +
@@ -2060,7 +2060,9 @@
     const tip = _ensureSpeciesTooltip();
     tip.querySelector(".stt-name").textContent  = species;
     const tierEl = tip.querySelector(".stt-tier");
-    tierEl.textContent = tier === "alpha" ? "α" : tier === "beta" ? "β" : tier === "gamma" ? "γ" : "?";
+    tierEl.textContent =
+      tier === "sanctuary" ? "★" :
+      tier === "alpha" ? "α" : tier === "beta" ? "β" : tier === "gamma" ? "γ" : "?";
     tierEl.className = "stt-tier tier-" + tier;
     tip.querySelector(".stt-biomes").textContent = " " + biomes;
     const status = tip.querySelector(".stt-status");
@@ -2729,7 +2731,7 @@
           // prey w/ biomes, and which food layers will auto-toggle.
           const fmtProfile = (p) => {
             if (!p || (!p.diet && !(p.preferred_food || []).length && !p.server)) return "";
-            const tierGlyph = (t) => ({ alpha: "α", beta: "β", gamma: "γ" })[t] || "?";
+            const tierGlyph = (t) => ({ sanctuary: "★", alpha: "α", beta: "β", gamma: "γ" })[t] || "?";
             const dietLine = p.diet
               ? `<div class="ocr-row hit"><b>Diet</b>: <code>${esc(p.diet)}</code></div>`
               : `<div class="ocr-row miss"><b>Diet</b>: <span class="muted">no match</span></div>`;

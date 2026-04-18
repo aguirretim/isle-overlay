@@ -1171,6 +1171,7 @@ body.compact-mode .btn-compact {
   display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap;
 }
 .ocr-matches .prey-detail b { font-weight: 600; }
+.ocr-matches .prey-detail.prey-sanctuary b { color: #ff6ad5; text-shadow: 0 0 4px rgba(255,106,213,.5); }
 .ocr-matches .prey-detail.prey-alpha b { color: #ffd966; }
 .ocr-matches .prey-detail.prey-beta  b { color: #d0d0d0; }
 .ocr-matches .prey-detail.prey-gamma b { color: #cd7f32; }
@@ -1221,6 +1222,13 @@ body.compact-mode .btn-compact {
   background: rgba(255,255,255,0.06);
   font-family: "Consolas", monospace; font-size: 10px;
 }
+.profile-chip .prey-tag.prey-sanctuary {
+  color: #ff6ad5;
+  border: 1px solid rgba(255,106,213,0.55);
+  background: rgba(255,106,213,0.08);
+  text-shadow: 0 0 4px rgba(255,106,213,.5);
+  font-weight: 700;
+}
 .profile-chip .prey-tag.prey-alpha { color: #ffd966; border: 1px solid rgba(255,217,102,0.4); }
 .profile-chip .prey-tag.prey-beta  { color: #c0c0c0; border: 1px solid rgba(192,192,192,0.4); }
 .profile-chip .prey-tag.prey-gamma { color: #cd7f32; border: 1px solid rgba(205,127,50,0.4); }
@@ -1253,6 +1261,7 @@ body.compact-mode .btn-compact {
 }
 .species-tooltip .stt-name { font-weight: 700; font-size: 13px; color: #fff; }
 .species-tooltip .stt-tier { font-family: "Consolas", monospace; font-size: 11px; }
+.species-tooltip .stt-tier.tier-sanctuary { color: #ff6ad5; text-shadow: 0 0 6px rgba(255,106,213,.7); }
 .species-tooltip .stt-tier.tier-alpha { color: #ffd966; }
 .species-tooltip .stt-tier.tier-beta  { color: #d0d0d0; }
 .species-tooltip .stt-tier.tier-gamma { color: #cd7f32; }

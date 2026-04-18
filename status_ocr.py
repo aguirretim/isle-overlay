@@ -164,40 +164,60 @@ AI_PREY_TO_FOOD_KEY = {
     "taco":            "food_taco",
     "psittacosaurus":  "food_taco",
     "turtle":          "food_turtle",
-    # Herbivore food — plants / fungi / fruits / nuts / vegetables
-    "agave":           "food_agave",
-    "ash":             "food_ash",
-    "azureapol":       "food_azureapol",
-    "azure apolio":    "food_azureapol",
-    "banana":          "food_banana",
-    "brazilnut":       "food_brazilnuts",
-    "brazilnuts":      "food_brazilnuts",
-    "cashew":          "food_cashew",
-    "chanterelle":     "food_chanterelle",
-    "coconut":         "food_coconut",
-    "crimapol":        "food_crimapol",
-    "crim apolio":     "food_crimapol",
-    "fiddlehead":      "food_fiddlehead",
-    "fireweed":        "food_fireweed",
-    "jackfruit":       "food_jackfruit",
-    "mango":           "food_mango",
-    "marigold":        "food_marigold",
-    "melon":           "food_melon",
-    "orange":          "food_orange",
-    "papaya":          "food_papaya",
-    "potato":          "food_potato",
-    "potatovine":      "food_potatovine",
-    "potato vine":     "food_potatovine",
-    "pumpkin":         "food_pumpkin",
-    "radish":          "food_radish",
-    "redcurrant":      "food_redcurrant",
-    "red currant":     "food_redcurrant",
-    "russula":         "food_russula",
-    "sumac":           "food_sumac",
-    "sunchoke":        "food_sunchoke",
-    "trillium":        "food_trillium",
-    "violetapol":      "food_violetapol",
-    "violet apolio":   "food_violetapol",
+    # Herbivore food — plants / fungi / fruits / nuts / vegetables.
+    # Aliases cover: condensed names (azureapol), game-shown multi-word
+    # names (azure apollan k-trifolium), compound varieties (radish
+    # flower/root both -> food_radish), and common OCR misreads.
+    "agave":                  "food_agave",
+    "ash":                    "food_ash",
+    "mountain ash":           "food_ash",
+    "azureapol":              "food_azureapol",
+    "azure apolio":           "food_azureapol",
+    "azure apollan":          "food_azureapol",
+    "azure apollan k-trifolium": "food_azureapol",
+    "azure apollan ktrifolium":  "food_azureapol",
+    "banana":                 "food_banana",
+    "brazilnut":              "food_brazilnuts",
+    "brazilnuts":             "food_brazilnuts",
+    "brazil nuts":            "food_brazilnuts",
+    "cashew":                 "food_cashew",
+    "chanterelle":            "food_chanterelle",
+    "coconut":                "food_coconut",
+    "crimapol":               "food_crimapol",
+    "crim apolio":            "food_crimapol",
+    "crim apollan":           "food_crimapol",
+    "crim apollan k-trifolium":  "food_crimapol",
+    "crim apollan ktrifolium":   "food_crimapol",
+    "fiddlehead":             "food_fiddlehead",
+    "fireweed":               "food_fireweed",
+    "jackfruit":              "food_jackfruit",
+    "mango":                  "food_mango",
+    "marigold":               "food_marigold",
+    "melon":                  "food_melon",
+    "orange":                 "food_orange",
+    "papaya":                 "food_papaya",
+    "potato":                 "food_potato",
+    "potatovine":             "food_potatovine",
+    "potato vine":            "food_potatovine",
+    "pumpkin":                "food_pumpkin",
+    "radish":                 "food_radish",
+    "radish flower":          "food_radish",
+    "radish root":            "food_radish",
+    "redcurrant":             "food_redcurrant",
+    "red currant":            "food_redcurrant",
+    "russula":                "food_russula",
+    "sumac":                  "food_sumac",
+    "sunchoke":               "food_sunchoke",
+    "trillium":               "food_trillium",
+    "violetapol":             "food_violetapol",
+    "violet apolio":          "food_violetapol",
+    "violet apollan":         "food_violetapol",
+    "violet apollan k-trifolium": "food_violetapol",
+    "violet apollan ktrifolium":  "food_violetapol",
+    # Sanctuary-tier premium food (not a distinct layer key — uses the
+    # generic mushroom bucket so the layer toggle works).
+    "sanctuary mushroom":     "food_mushrooms",
+    "sanctuary mushrooms":    "food_mushrooms",
 }
 
 # Canonical display name per food_key — restores correct in-game spelling
@@ -215,22 +235,24 @@ FOOD_KEY_TO_DISPLAY = {
     "food_rabbit":       "Rabbit",
     "food_taco":         "Taco",
     "food_turtle":       "Turtle",
-    # Plants / fruits / fungi / nuts / vegetables
+    # Plants / fruits / fungi / nuts / vegetables — names as they appear
+    # in The Isle's Status Report screen.
     "food_agave":        "Agave",
-    "food_ash":          "Ash",
-    "food_azureapol":    "Azure Apolio",
+    "food_ash":          "Mountain Ash",
+    "food_azureapol":    "Azure Apollan",
     "food_banana":       "Banana",
     "food_brazilnuts":   "Brazil Nuts",
     "food_cashew":       "Cashew",
     "food_chanterelle":  "Chanterelle",
     "food_coconut":      "Coconut",
-    "food_crimapol":     "Crim Apolio",
+    "food_crimapol":     "Crim Apollan",
     "food_fiddlehead":   "Fiddlehead",
     "food_fireweed":     "Fireweed",
     "food_jackfruit":    "Jackfruit",
     "food_mango":        "Mango",
     "food_marigold":     "Marigold",
     "food_melon":        "Melon",
+    "food_mushrooms":    "Sanctuary Mushroom",
     "food_orange":       "Orange",
     "food_papaya":       "Papaya",
     "food_potato":       "Potato",
@@ -242,7 +264,7 @@ FOOD_KEY_TO_DISPLAY = {
     "food_sumac":        "Sumac",
     "food_sunchoke":     "Sunchoke",
     "food_trillium":     "Trillium",
-    "food_violetapol":   "Violet Apolio",
+    "food_violetapol":   "Violet Apollan",
 }
 
 # Species name fixes applied to ALL preferred-food entries (AI or player).
@@ -297,16 +319,34 @@ def extract_coords(text: str) -> Optional[Tuple[float, float, float]]:
 _LOCATED_RE = re.compile(r"L[o0]cated\s*[:.;,]?\s*", re.IGNORECASE)
 # Walk-back from "Located:" to grab "[tier ]Species" — tier is OPTIONAL,
 # species starts at a word boundary, ends right before optional comma/period.
-# Species can be one OR two words (e.g. "Crim Apolio", "Brazil Nuts",
-# "Potato Vine") — the prefix word is optional.
-_SPECIES_PATTERN = r"((?:[A-Z][a-zA-Z]{1,15}\s+)?[A-Za-z][A-Za-z]{2,29})"
+# Species can be 1-4 words, with optional hyphen (e.g. "Azure Apollan
+# K-Trifolium", "Violet Apollan K-Trifolium", "Sanctuary Mushroom",
+# "Mountain Ash", "Radish Flower", "Radish Root", "Brazil Nuts",
+# "Potato Vine", "Crim Apolio"). Each word starts with a letter; hyphen
+# allowed in the last word only (K-Trifolium). Prefix-Word gates: must
+# be capitalized (avoids matching "am a Tenontosaurus" as two words).
+_SPECIES_PATTERN = (
+    r"("
+    r"(?:[A-Z][a-zA-Z]{1,15}[ \t]+){0,3}"   # 0-3 capitalized prefix words
+    r"[A-Za-z][A-Za-z\-]{2,29}"             # main word, may contain hyphen
+    r")"
+)  # NOTE: inter-word separator is [ \t]+ (not \s+) so newlines can NEVER
+   # be absorbed into a species name — newlines legitimately separate
+   # entries in the Status Report, and allowing \s would silently merge
+   # "Sanctuaries\nAzure Apollan" into a 3-word species string.
 _SPECIES_BEFORE_RE = re.compile(
-    r"(?:([" + _TIER_CHARS + r"])\s+)?" + _SPECIES_PATTERN + r"\s*[,.]?\s*$"
+    r"(?:([" + _TIER_CHARS + r"])[ \t]+)?" + _SPECIES_PATTERN +
+    r"[ \t]*[,.]?[ \t]*$"
 )
 # Used to find the next entry's species in the chunk between two Locateds.
 _SPECIES_TAIL_RE = re.compile(
-    r"(?:([" + _TIER_CHARS + r"])\s+)?" + _SPECIES_PATTERN + r"\s*[,.]?\s*$"
+    r"(?:([" + _TIER_CHARS + r"])[ \t]+)?" + _SPECIES_PATTERN +
+    r"[ \t]*[,.]?[ \t]*$"
 )
+# Critically: ALL whitespace matchers inside the species/tier regexes are
+# [ \t]+ (space or tab only), never \s+. Newlines separate entries in the
+# Status Report — allowing them into the tier gap was causing "a\nMango"
+# to parse as tier="a" (stolen from Riverdelt[a]) + species="Mango".
 
 
 def _match_ai_prey(species_lc: str) -> Optional[str]:
@@ -350,20 +390,42 @@ def _match_ai_prey(species_lc: str) -> Optional[str]:
 def _infer_tiers_by_position(entries: list) -> None:
     """
     Greek α/β/γ glyphs are lost by Windows OCR almost every time. The
-    Status Report shows preferred-food entries in tier order (α, β, γ
-    top-to-bottom), so we infer the tier by index when none was captured.
+    Status Report shows preferred-food entries in tier order (sanctuary
+    first if present, then α, β, γ top-to-bottom), so we infer the tier
+    by index when none was captured.
 
-    For 11 entries (the typical Carnivore list) the split is 4-4-3.
-    For other counts we use roughly equal thirds with the remainder
-    falling into γ.
-    Mutates ``entries`` in place — only fills entries whose tier is "?".
+    Special rule: any entry whose biome list contains "Sanctuaries" (or
+    the single word "Sanctuary") is classified as tier "sanctuary" —
+    this is a higher tier than alpha, only a handful of premium foods
+    spawn there. These entries are lifted to the top of the implied
+    ordering regardless of their parse position.
+
+    For the remaining αβγ split:
+      * 11 entries (typical Carnivore)      -> 4-4-3
+      * 10 entries (typical Herbivore + sanctuary) -> use the 9 non-
+        sanctuary entries as 3-3-3 (herb common split).
+      * Otherwise equal thirds with remainder in γ.
+
+    Mutates ``entries`` in place — only fills entries whose tier is "?"
+    and promotes Sanctuary-biome entries regardless of current tier.
     """
     if not entries:
         return
-    n = len(entries)
-    # Pick split sizes: prefer 4-4-3 for n=11, else equal thirds + remainder.
+    # First pass: promote any Sanctuaries-biome entry to sanctuary tier.
+    for e in entries:
+        biomes_lc = [b.lower() for b in e.get("biomes", [])]
+        if any("sanctuar" in b for b in biomes_lc):
+            e["tier"] = "sanctuary"
+    # Second pass: fill "?" tiers by position over the remaining non-
+    # sanctuary entries.
+    rest = [e for e in entries if e["tier"] != "sanctuary"]
+    n = len(rest)
+    if n == 0:
+        return
     if n == 11:
         sizes = [4, 4, 3]
+    elif n == 10:       # herbivore common: 1 sanctuary already lifted, 3-3-4 split on remaining
+        sizes = [3, 3, 4]
     elif n == 9:
         sizes = [3, 3, 3]
     elif n == 6:
@@ -374,7 +436,7 @@ def _infer_tiers_by_position(entries: list) -> None:
         third = max(1, n // 3)
         sizes = [third, third, n - 2 * third]
     tier_seq = (["alpha"] * sizes[0]) + (["beta"] * sizes[1]) + (["gamma"] * sizes[2])
-    for i, e in enumerate(entries[:len(tier_seq)]):
+    for i, e in enumerate(rest[:len(tier_seq)]):
         if e["tier"] == "?":
             e["tier"] = tier_seq[i]
 
