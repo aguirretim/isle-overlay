@@ -73,25 +73,43 @@ their work is used here with attribution for the convenience of overlay users
 (see *Data sources & attribution* below). If a newer Gateway revision is
 released, refetch it with `python scripts/fetch_vulnona_basemap.py`.
 
-### Build a single-file .exe (for sharing with friends)
+### Download + run (for non-technical friends)
 
-You can package the whole overlay — Python runtime, all dependencies, the
-basemap, dino/food reference images, POI data — into **one double-clickable
-`.exe` (~42 MB)** that friends can run without installing Python or anything
-else.
+Easiest way to share the overlay: grab the latest ZIP from
+[**GitHub Releases**](https://github.com/aguirretim/isle-overlay/releases/latest).
+No Python install, no setup, just:
 
-From the repo root after `run.bat` has set up `.venv`:
-```bat
-build.bat
-```
+1. Download `isle-overlay-vX.Y.Z.zip` (~42 MB).
+2. Right-click the ZIP → **Properties** → tick **Unblock** → **OK**
+   (this removes the "mark of the web" tag Windows puts on internet
+   downloads; without it, SmartScreen is stricter).
+3. Extract the ZIP wherever you like.
+4. Open the extracted folder, double-click **`isle-overlay.exe`**.
+5. **First launch only:** if Windows shows *"Windows protected your PC"*,
+   click **More info → Run anyway**. One-time prompt — Windows remembers
+   after that.
 
-Output: `dist\isle-overlay.exe`. Share that single file. On first launch
-Windows Defender may flag it as an unknown publisher (false positive common
-for PyInstaller bundles) — tell recipients to click **More info → Run anyway**.
+**Why does Windows warn me?** This is a free app shared by a friend.
+It isn't signed by a paid certificate authority, so Windows doesn't
+recognize the publisher yet. The full source is public in this repo —
+every line is inspectable. The warning goes away after the first
+Run anyway click.
 
-Per-user state (config.json, debug.log) still goes to `%APPDATA%\isle-overlay\`
-so the `.exe` stays stateless and you can ship a new build without friends
-losing their settings.
+Per-user state (config.json, debug.log) is saved to
+`%APPDATA%\isle-overlay\` so you keep your window position, layer
+toggles, nickname, color, etc. even if you re-download a newer ZIP.
+
+### Build it yourself
+
+If you'd rather build from source (or want to modify the overlay),
+double-click **`build.bat`** after running `run.bat` once. Output:
+- `dist\isle-overlay\` — the portable folder (test launch from here).
+- `dist\isle-overlay-vX.Y.Z.zip` — the distributable ZIP, ready to
+  upload to a GitHub Release.
+
+The release workflow is documented in
+[`BUILD.md`](./BUILD.md) — including the (optional) SignPath OSS
+code-signing path for eliminating the SmartScreen warning entirely.
 
 ---
 
