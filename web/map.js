@@ -1486,23 +1486,62 @@
 
   trailLayer.addTo(map);
 
-  const PLAYER_ICON = L.divIcon({
-    className: "player-icon",
-    html:
-      // GPS-style directional kite arrow (SVG) — rotated via CSS on
-      // .player-heading. The kite shape is wide at the front (nose) and
-      // tapered at the tail, so it reads unambiguously as "moving this
-      // way." Layered BELOW the player-dot so the dot sits at the pivot.
-      '<div class="player-heading">' +
-        '<svg class="player-kite" viewBox="-18 -26 36 38" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-          '<path class="player-kite-shadow" d="M 0 -22 L 14 6 L 0 0 L -14 6 Z"/>' +
-          '<path class="player-kite-fill"   d="M 0 -22 L 14 6 L 0 0 L -14 6 Z"/>' +
-        '</svg>' +
-      '</div>' +
-      '<div class="player-dot"></div>',
-    iconSize: [60, 60],
-    iconAnchor: [30, 30],
-  });
+  // Player identity (color, species avatar, label) is rebuilt on demand
+  // by _makePlayerIcon — called whenever the user picks a new color/dino
+  // in the Group panel, or when the nickname changes. CSS reads from the
+  // inline `--player-color` style on .player-icon for the kite + dot.
+  let _playerIdentity = {
+    color: "#ff3dc0",
+    nickname: "",
+    species: "",
+  };
+  function _makePlayerIcon(ident) {
+    const color = ident.color || "#ff3dc0";
+    const nick  = ident.nickname || "";
+    const species = ident.species || "";
+    const avatar = species
+      ? `<div class="player-avatar" style="--peer-color:${color};background-image:url('assets/dinos/${species}.jpg')"></div>`
+      : "";
+    const label  = nick
+      ? `<div class="player-self-label" style="--player-color:${color}">${escapeHtml(nick)}</div>`
+      : "";
+    return L.divIcon({
+      className: "player-icon",
+      html:
+        // GPS-style directional kite arrow (SVG) — rotated via CSS on
+        // .player-heading. Kite is wide at front, tapered at tail, so it
+        // reads unambiguously as "moving this way." Inline --player-color
+        // is consumed by .player-kite-fill / .player-dot CSS rules.
+        `<div class="player-heading" style="--player-color:${color}">` +
+          '<svg class="player-kite" viewBox="-18 -26 36 38" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+            '<path class="player-kite-shadow" d="M 0 -22 L 14 6 L 0 0 L -14 6 Z"/>' +
+            '<path class="player-kite-fill"   d="M 0 -22 L 14 6 L 0 0 L -14 6 Z"/>' +
+          '</svg>' +
+        '</div>' +
+        `<div class="player-dot" style="--player-color:${color}"></div>` +
+        avatar +
+        label,
+      iconSize: [60, 80],
+      iconAnchor: [30, 30],
+    });
+  }
+  let PLAYER_ICON = _makePlayerIcon(_playerIdentity);
+
+  // Apply identity changes — also bumps the inline style on body so any
+  // global selectors using --player-color update immediately.
+  function setPlayerIdentity(opts) {
+    if (opts && typeof opts === "object") {
+      Object.assign(_playerIdentity, opts);
+    }
+    document.body.style.setProperty("--player-color", _playerIdentity.color);
+    PLAYER_ICON = _makePlayerIcon(_playerIdentity);
+    if (playerMarker) {
+      playerMarker.setIcon(PLAYER_ICON);
+      // Re-apply the heading rotation (setIcon clobbers the inline transform).
+      try { applyHeadingToIcon(); } catch (_) {}
+    }
+  }
+  window.setPlayerIdentity = setPlayerIdentity;
 
   function compassBearing(deg) {
     if (deg == null) return null;
@@ -2098,13 +2137,19 @@
   }
 
   function _makePeerIcon(color, nick, species) {
+    // If we have a local image for this species, use it as the avatar
+    // icon — otherwise fall back to a colored dot.
+    const slug = (species || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const avatar = slug
+      ? `<div class="peer-avatar" style="--peer-color:${color};background-image:url('assets/dinos/${slug}.jpg')"></div>`
+      : `<div class="peer-dot" style="--peer-color:${color}"></div>`;
     const labelExtra = species ? ` <small>${escapeHtml(species)}</small>` : "";
     return L.divIcon({
-      className: "peer-icon",
-      html: `<div class="peer-dot" style="--peer-color:${color}"></div>` +
+      className: "peer-icon" + (slug ? " peer-has-avatar" : ""),
+      html: avatar +
             `<div class="peer-label" style="--peer-color:${color}">${escapeHtml(nick || "?")}${labelExtra}</div>`,
-      iconSize: [16, 30],
-      iconAnchor: [8, 8],
+      iconSize: slug ? [28, 44] : [16, 30],
+      iconAnchor: slug ? [14, 14] : [8, 8],
     });
   }
 
@@ -2115,18 +2160,24 @@
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const ll = worldToLatLng(x, y);
     let p = peers.get(id);
+    // Validate user-broadcast color (#rgb or #rrggbb).
+    const broadcastColor = (typeof payload.color === "string" &&
+      /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(payload.color))
+      ? payload.color : null;
     if (!p) {
       p = {
         marker: null, trailLine: null, trail: [],
-        color: _peerColorForId(id), nick: payload.nick || id.slice(0,4),
+        color: broadcastColor || _peerColorForId(id),
+        nick: payload.nick || id.slice(0,4),
         species: payload.species || "", diet: payload.diet || "",
         lastTs: Date.now(), stale: false,
       };
       peers.set(id, p);
     } else {
-      // If nickname or species changed, re-render the icon.
+      // Apply changes from this update; re-render icon if anything changed.
       if (payload.nick && payload.nick !== p.nick) p.nick = payload.nick;
       if ((payload.species || "") !== p.species) p.species = payload.species || "";
+      if (broadcastColor && broadcastColor !== p.color) p.color = broadcastColor;
       p.diet = payload.diet || p.diet;
     }
     p.lastTs = Date.now();
@@ -2334,6 +2385,21 @@
     if (slider) slider.value = String(op);
     const opVal = document.getElementById("opacity-val");
     if (opVal) opVal.textContent = op.toFixed(2);
+
+    // Player identity (color, species avatar, nickname) — restore from
+    // persisted config so the marker re-renders in the saved color and
+    // the inputs in the Group panel reflect the saved state.
+    const playerCfg = cfg.player || {};
+    const ident = {
+      color:    playerCfg.color    || "#ff3dc0",
+      species:  playerCfg.species  || "",
+      nickname: (cfg.group_sync && cfg.group_sync.nickname) || "",
+    };
+    setPlayerIdentity(ident);
+    const colorInput = document.getElementById("player-color-input");
+    if (colorInput) colorInput.value = ident.color;
+    const spInput = document.getElementById("player-species-select");
+    if (spInput) spInput.value = ident.species;
 
     // Map transparency (separate from window opacity)
     const mapAlpha = clamp(Number(cfg.map_alpha), 0.10, 1.00, 1.00);
@@ -2942,10 +3008,33 @@
     if (nickInput) {
       const commitNick = () => {
         const v = (nickInput.value || "").trim();
-        if (v) callApi("group_set_nickname", v);
+        if (v) {
+          callApi("group_set_nickname", v);
+          setPlayerIdentity({ nickname: v });
+        }
       };
       nickInput.addEventListener("blur", commitNick);
       nickInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { commitNick(); nickInput.blur(); } });
+    }
+    // Color picker — applies always (in or out of room) and broadcasts
+    // when connected so peers see the chosen color, not the auto-assigned.
+    const colorInput = document.getElementById("player-color-input");
+    if (colorInput) {
+      colorInput.addEventListener("input", () => {
+        const c = colorInput.value;
+        setPlayerIdentity({ color: c });
+        callApi("set_player_color", c);
+      });
+    }
+    // Species dropdown — controls the dino avatar shown on the player
+    // marker, also broadcast to peers when in a room.
+    const spInput = document.getElementById("player-species-select");
+    if (spInput) {
+      spInput.addEventListener("change", () => {
+        const s = spInput.value || "";
+        setPlayerIdentity({ species: s });
+        callApi("set_player_species", s);
+      });
     }
     if (arBox) {
       arBox.addEventListener("change", () => callApi("group_set_auto_rejoin", !!arBox.checked));

@@ -335,9 +335,45 @@
       <button type="button" id="btn-group-close" class="lp-close" aria-label="Close group panel">&times;</button>
     </header>
     <div class="group-body">
-      <label class="group-field">
-        <span>Nickname</span>
-        <input type="text" id="group-nickname-input" maxlength="16" placeholder="Player-XXXX" autocomplete="off">
+      <div class="group-identity-row">
+        <label class="group-field flex-1">
+          <span>Nickname</span>
+          <input type="text" id="group-nickname-input" maxlength="16" placeholder="Player-XXXX" autocomplete="off">
+        </label>
+        <label class="group-field" title="Marker color — applies always (in or out of room). Click the swatch to open the color picker.">
+          <span>Color</span>
+          <input type="color" id="player-color-input" value="#ff3dc0" class="player-color-input">
+        </label>
+      </div>
+      <label class="group-field" title="The dino you're playing as. Picks the small avatar shown on your map marker (also broadcast to peers in your room). Pick `-- none --` to use a plain colored dot.">
+        <span>Your dino (avatar)</span>
+        <select id="player-species-select" class="player-species-select">
+          <option value="">-- none (colored dot) --</option>
+          <optgroup label="Carnivores">
+            <option value="carnotaurus">Carnotaurus</option>
+            <option value="allosaurus">Allosaurus</option>
+            <option value="ceratosaurus">Ceratosaurus</option>
+            <option value="herrerasaurus">Herrerasaurus</option>
+            <option value="omniraptor">Omniraptor</option>
+            <option value="troodon">Troodon</option>
+            <option value="deinosuchus">Deinosuchus</option>
+          </optgroup>
+          <optgroup label="Herbivores">
+            <option value="triceratops">Triceratops</option>
+            <option value="stegosaurus">Stegosaurus</option>
+            <option value="diabloceratops">Diabloceratops</option>
+            <option value="pachycephalosaurus">Pachycephalosaurus</option>
+            <option value="tenontosaurus">Tenontosaurus</option>
+            <option value="maiasaura">Maiasaura</option>
+            <option value="dryosaurus">Dryosaurus</option>
+            <option value="hypsilophodon">Hypsilophodon</option>
+            <option value="beipiaosaurus">Beipiaosaurus</option>
+          </optgroup>
+          <optgroup label="Omnivores / Other">
+            <option value="gallimimus">Gallimimus</option>
+            <option value="pteranodon">Pteranodon</option>
+          </optgroup>
+        </select>
       </label>
       <div class="group-status" id="group-status">Not connected</div>
       <div class="group-actions" id="group-actions-not-connected">

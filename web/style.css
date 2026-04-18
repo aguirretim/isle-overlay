@@ -836,10 +836,71 @@ body.compact-mode .btn-compact {
    ============================================================ */
 
 :root {
-  --player-pink:     #ff3dc0;
+  /* --player-color is the user's chosen marker color (set by JS via
+     setPlayerIdentity -> document.body.style). Defaults to hot pink so
+     the marker keeps working before any JS runs. The legacy hot-pink
+     vars are aliases now so old rules keep functioning. */
+  --player-color:    #ff3dc0;
+  --player-pink:     var(--player-color);
   --player-pink-lt:  #ff8bde;
   --player-pink-d:   #b01f8a;
   --player-ink:      #1a0012;   /* dark navy-magenta for outlines */
+}
+
+/* Player nickname label below own marker — same look as peer labels but
+   uses --player-color (which may be overridden inline via setIcon). */
+.player-icon .player-self-label {
+  position: absolute;
+  top: 38px; left: 50%; transform: translateX(-50%);
+  font: 700 11px/1 Meiryo, "Meiryo UI", Arial, sans-serif;
+  color: var(--player-color, #ff3dc0);
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+  white-space: nowrap; pointer-events: none;
+}
+/* Player avatar when species is picked — small 24x24 thumb above the dot,
+   color halo via --peer-color (carried inline from JS to avoid clashing
+   with the dot's own --player-color usage). */
+.player-icon .player-avatar {
+  position: absolute;
+  top: -22px; left: 50%; transform: translateX(-50%);
+  width: 28px; height: 28px; border-radius: 50%;
+  background-size: cover; background-position: center;
+  border: 2px solid var(--peer-color, #ff3dc0);
+  box-shadow: 0 0 6px rgba(0,0,0,.7);
+  pointer-events: none;
+}
+
+/* Peer avatar (when species is known + we have a local image) — replaces
+   the .peer-dot with a circular thumb of the dino. The peer-label sits
+   below it, same as the dot variant. */
+.peer-icon.peer-has-avatar { /* slightly bigger total bounds */ }
+.peer-icon .peer-avatar {
+  width: 24px; height: 24px; border-radius: 50%;
+  background-size: cover; background-position: center;
+  border: 2px solid var(--peer-color, #00d4ff);
+  box-shadow: 0 0 0 2px rgba(0,0,0,.5), 0 0 6px rgba(0,0,0,.6);
+  margin: 0 auto;
+}
+
+/* Color picker (Group panel) — small swatch button styling */
+.player-color-input {
+  width: 34px; height: 28px; padding: 0; cursor: pointer;
+  background: transparent; border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 4px;
+}
+.player-color-input::-webkit-color-swatch-wrapper { padding: 2px; }
+.player-color-input::-webkit-color-swatch { border: none; border-radius: 3px; }
+
+/* Identity row — nickname + color side-by-side */
+.group-identity-row { display: flex; gap: 8px; align-items: flex-end; }
+.group-identity-row .flex-1 { flex: 1; }
+
+/* Species select inherits .group-field input styling but a bit smaller */
+.player-species-select {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 3px; color: #eee;
+  padding: 4px 6px; font-size: 11px; width: 100%;
 }
 
 /* ---------- Player dot — GPS puck style ---------- */

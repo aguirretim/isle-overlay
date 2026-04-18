@@ -958,6 +958,27 @@ class JsApi:
             return False
         return self._group.set_nickname(name)
 
+    def set_player_color(self, color: str) -> bool:
+        """Persist the player's chosen marker color (hex like '#ff3dc0').
+        Applies to the local player marker AND is broadcast to peers when
+        in a Group Sync room (so they see you in your color, not the
+        auto-assigned one)."""
+        c = (color or "").strip()
+        # Accept #rgb or #rrggbb only.
+        import re as _re
+        if not _re.match(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", c):
+            return False
+        self._mutate(lambda cfg: cfg.setdefault("player", {}).update({"color": c}))
+        return True
+
+    def set_player_species(self, species: str) -> bool:
+        """Persist the player's species (matches an asset slug under
+        web/assets/dinos/<slug>.jpg). Sent to peers via Group Sync so
+        they see your dino's image on your marker."""
+        s = (species or "").strip()[:32]
+        self._mutate(lambda cfg: cfg.setdefault("player", {}).update({"species": s}))
+        return True
+
     def group_set_auto_rejoin(self, on: bool) -> bool:
         if self._group is None:
             return False
@@ -1852,12 +1873,19 @@ class GroupSyncManager:
         if self._pending_pos is None and not force_no_pos:
             return
         x, y = self._pending_pos if self._pending_pos else (0.0, 0.0)
-        species, diet = self._pending_profile or ("", "")
+        species_ocr, diet = self._pending_profile or ("", "")
+        # Player config — color + species the user picked override what
+        # OCR detected (OCR doesn't actually identify the player's species).
+        player_cfg = (self._api.get_config().get("player") or {})
+        color = player_cfg.get("color") or ""
+        species_pick = player_cfg.get("species") or ""
         payload = {
             "v": self.PROTOCOL_VERSION,
             "id": self._peer_id, "nick": self._nickname,
             "x": x, "y": y, "ts": time.time(),
-            "species": species, "diet": diet,
+            "species": species_pick or species_ocr,
+            "diet": diet,
+            "color": color,
         }
         try:
             self._client.publish(self._topic("pos"), json.dumps(payload),

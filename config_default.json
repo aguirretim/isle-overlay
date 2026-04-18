@@ -8,6 +8,10 @@
   "attached": false,
   "attach_fit": false,
   "trail_enabled": true,
+  "player": {
+    "color": "#ff3dc0",
+    "species": ""
+  },
   "tab_status_sync": { "enabled": false, "copy_location_key": "" },
   "group_sync": {
     "nickname": "",
