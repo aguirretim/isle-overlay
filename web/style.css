@@ -2297,3 +2297,124 @@ body.resizing * {
   .layers-panel { width: calc(100% - 16px); right: 8px; }
   .legend-panel { width: calc(100% - 16px); right: 8px; }
 }
+
+/* ===================================================================== */
+/*  Group Sync — multiplayer position sharing + chat                     */
+/* ===================================================================== */
+.btn-group { /* inherits base button look */ }
+.btn-group.is-connected {
+  background: rgba(52, 226, 180, 0.18);
+  border-color: #34e2b4;
+  color: #34e2b4;
+}
+
+/* Peer markers */
+.peer-icon { pointer-events: none; }
+.peer-icon .peer-dot {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--peer-color, #00d4ff);
+  border: 2px solid #101822;
+  box-shadow: 0 0 0 2px var(--peer-color, #00d4ff), 0 0 8px rgba(0,0,0,.7);
+  margin: 0 auto;
+}
+.peer-icon .peer-label {
+  font: 700 10px/1.1 Meiryo, "Meiryo UI", Arial, sans-serif;
+  color: var(--peer-color, #00d4ff);
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+  text-align: center; margin-top: 2px;
+  white-space: nowrap;
+}
+.peer-icon .peer-label small {
+  display: block; font-weight: 500; font-size: 9px; opacity: 0.85;
+}
+.peer-icon.peer-stale { opacity: 0.4; filter: grayscale(0.5); }
+
+/* Peer-published shared pins (shift-click broadcast). Bright glyph + name. */
+.peer-pin { pointer-events: none; }
+.peer-pin .peer-pin-glyph {
+  width: 14px; height: 14px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--peer-color, #00d4ff);
+  color: #101822; font-weight: 900; font-size: 11px; line-height: 1;
+  border: 2px solid #101822;
+  box-shadow: 0 0 6px rgba(0,0,0,.6);
+}
+.peer-pin .peer-pin-label {
+  font: 700 10px/1 Meiryo, "Meiryo UI", Arial, sans-serif;
+  color: var(--peer-color, #00d4ff);
+  text-shadow: 0 0 3px #000;
+  text-align: center; margin-top: 2px;
+  white-space: nowrap;
+}
+
+/* Group modal — reuses .layers-panel scaffolding from index.html */
+.group-panel { width: 320px; }
+.group-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
+.group-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.group-field span { color: var(--muted, #aaa); font-size: 10px; }
+.group-field input,
+.group-actions input,
+.group-chat-row input {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 3px;
+  color: #eee; padding: 4px 6px;
+  font-family: "Consolas", monospace; font-size: 11px;
+}
+.group-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.group-actions .or { color: var(--muted, #999); font-size: 10px; }
+.group-actions input { width: 80px; text-transform: lowercase; letter-spacing: 0.05em; }
+.group-status { font-size: 11px; color: var(--muted, #b8b8b8); padding: 2px 0; }
+.group-room-display { display: flex; flex-direction: column; gap: 4px; padding: 6px;
+  background: rgba(0,212,255,.06); border-radius: 4px; }
+.group-room-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.group-room-display code {
+  background: rgba(0,212,255,.18); padding: 3px 8px; border-radius: 3px;
+  letter-spacing: 0.15em; font-weight: 700; color: #00d4ff; font-size: 13px;
+}
+.group-room-share { font-size: 10px; color: var(--muted, #999); }
+.btn-copy-room, .btn-leave-room { font-size: 10px; padding: 3px 8px; }
+.btn-leave-room { color: #ff6b6b; border-color: rgba(255,107,107,0.4); }
+.group-privacy-note {
+  font-size: 10px; color: #ffb347; line-height: 1.35; margin: 4px 0;
+  border-left: 3px solid #ffb347; padding: 5px 7px;
+  background: rgba(255,179,71,.08); border-radius: 0 3px 3px 0;
+}
+.group-privacy-note strong { color: #ffd166; }
+.group-peer-section { padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.06); }
+.group-peer-heading { font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+  color: #c0c0c0; margin: 4px 0 4px; font-weight: 600; }
+.group-peer-list { list-style: none; padding: 0; margin: 0;
+  max-height: 120px; overflow-y: auto; font-size: 11px; }
+.group-peer-item { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+.group-peer-item.peer-stale { opacity: 0.5; }
+.peer-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  border: 1px solid rgba(0,0,0,.4); flex-shrink: 0; }
+.peer-nick { font-weight: 600; }
+.peer-species, .peer-diet { color: var(--muted, #999); font-style: italic; font-size: 10px; }
+
+/* Chat */
+.group-chat-section { padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.06); }
+.group-chat-log {
+  max-height: 180px; overflow-y: auto;
+  background: rgba(0,0,0,0.35); border-radius: 3px;
+  padding: 6px; font-size: 11px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.group-chat-row-msg {
+  display: flex; gap: 6px; align-items: baseline;
+  padding: 2px 0;
+}
+.group-chat-row-msg.mine { justify-content: flex-end; }
+.group-chat-row-msg.mine .chat-nick { color: #ff3dc0 !important; }
+.chat-nick { font-weight: 700; flex-shrink: 0; font-size: 10px; }
+.chat-text { color: #e8e8e8; word-break: break-word; }
+.group-chat-row { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+.group-chat-row input { flex: 1; }
+#btn-chat-send { font-size: 11px; padding: 4px 10px; }
+
+.group-autorejoin {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10px; color: var(--muted, #aaa);
+  padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.06);
+}

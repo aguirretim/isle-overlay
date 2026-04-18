@@ -23,17 +23,28 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import signal
+import string
 import sys
 import threading
 import time
+import uuid
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import keyboard
 import pyperclip
 import webview
+
+# paho-mqtt is optional — Group Sync simply disables itself if missing.
+try:
+    import paho.mqtt.client as mqtt  # type: ignore
+    _HAS_PAHO = True
+except ImportError:
+    mqtt = None  # type: ignore
+    _HAS_PAHO = False
 
 from coord_parser import parse as parse_coords
 
@@ -750,6 +761,7 @@ class JsApi:
         self._lock = threading.Lock()
         self._win: Optional[webview.Window] = None
         self._visible: bool = True
+        self._group: Optional["GroupSyncManager"] = None  # set after construction
 
     # -- wiring (not JS-visible) ---------------------------------------
 
@@ -758,6 +770,9 @@ class JsApi:
 
     def _window(self) -> Optional["webview.Window"]:
         return self._win
+
+    def _set_group(self, g: "GroupSyncManager") -> None:
+        self._group = g
 
     def _snapshot(self) -> Dict[str, Any]:
         with self._lock:
@@ -915,6 +930,59 @@ class JsApi:
             }
         }))
         return True
+
+    # ----- Group Sync (multi-player position/chat over MQTT) ----- #
+
+    def group_status(self) -> dict:
+        if self._group is None:
+            return {"available": False, "connected": False}
+        return self._group.status()
+
+    def group_create_room(self) -> dict:
+        if self._group is None:
+            return {"ok": False, "error": "group sync not available"}
+        return self._group.create_room()
+
+    def group_join_room(self, code: str) -> dict:
+        if self._group is None:
+            return {"ok": False, "error": "group sync not available"}
+        return self._group.join_room(code)
+
+    def group_leave_room(self) -> dict:
+        if self._group is None:
+            return {"ok": False, "error": "group sync not available"}
+        return self._group.leave_room()
+
+    def group_set_nickname(self, name: str) -> bool:
+        if self._group is None:
+            return False
+        return self._group.set_nickname(name)
+
+    def group_set_auto_rejoin(self, on: bool) -> bool:
+        if self._group is None:
+            return False
+        return self._group.set_auto_rejoin(on)
+
+    def group_publish_position(self, x: float, y: float) -> None:
+        if self._group is not None:
+            try:
+                self._group.push_position(float(x), float(y))
+            except (TypeError, ValueError):
+                pass
+
+    def group_publish_profile(self, species: str, diet: str) -> None:
+        if self._group is not None:
+            self._group.push_profile(species or "", diet or "")
+
+    def group_publish_pin(self, x: float, y: float, label: str = "") -> dict:
+        if self._group is None:
+            return {"ok": False, "error": "group sync not available"}
+        return self._group.push_pin(float(x), float(y), label or "")
+
+    def group_send_chat(self, text: str) -> dict:
+        if self._group is None:
+            return {"ok": False, "error": "group sync not available"}
+        return self._group.send_chat(text or "")
 
     # ----- Game attach (EAC-safe, out-of-process follower) ----- #
 
@@ -1470,6 +1538,380 @@ class HotkeyManager:
 
 
 # --------------------------------------------------------------------- #
+# Group Sync — multi-player position/profile/pin/chat sharing via MQTT.
+# Connects to a public MQTT broker (default: broker.hivemq.com over WSS)
+# so peers running the overlay can join the same room with a short code
+# and see each other's positions on the map. Pure outbound network I/O
+# in our own Python process — EAC-safe.
+# --------------------------------------------------------------------- #
+
+
+_ROOM_RE = __import__("re").compile(r"^[a-z0-9]{8}$")
+
+
+def _gen_room_code() -> str:
+    """Cryptographically random 8-char room code (a-z0-9, 36^8 = 2.8T)."""
+    alphabet = string.ascii_lowercase + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(8))
+
+
+class GroupSyncManager:
+    """MQTT-backed peer-position sync with chat + shared pins.
+
+    Owns the paho client + a publish-throttle thread + an age-out thread.
+    All JS bridge calls go through ``self._push_js()`` which JSON-serializes
+    payloads. Loopback messages (own peer_id) are silently ignored.
+    """
+
+    PROTOCOL_VERSION = 1
+    KEEPALIVE_S = 30
+    AGE_STALE_S = 30.0
+    AGE_DROP_S = 120.0
+    NICK_MAX = 16
+    CHAT_MAX = 500
+
+    def __init__(self, api: "JsApi") -> None:
+        self._api = api
+        self._peer_id: str = uuid.uuid4().hex[:12]
+        cfg = api.get_config().get("group_sync", {}) or {}
+        self._nickname: str = (cfg.get("nickname") or "").strip() or self._default_nick()
+        # If first run, persist the auto-generated nickname so it stays stable.
+        if not (cfg.get("nickname") or "").strip():
+            api._mutate(lambda c: c.setdefault("group_sync", {}).update(
+                {"nickname": self._nickname}
+            ))
+        self._publish_interval_ms = int(cfg.get("publish_interval_ms", 1500))
+        self._broker_host = cfg.get("broker_host", "broker.hivemq.com")
+        self._broker_port = int(cfg.get("broker_port", 8884))
+        self._broker_path = cfg.get("broker_path", "/mqtt")
+        self._topic_prefix = cfg.get("topic_prefix", "isle-overlay")
+
+        self._client: Optional["mqtt.Client"] = None
+        self._room: Optional[str] = None
+        self._connected = threading.Event()
+        self._stop = threading.Event()
+        # Latest pos/profile we want to publish next throttle window.
+        self._pending_pos: Optional[Tuple[float, float]] = None
+        self._pending_profile: Optional[Tuple[str, str]] = None  # (species, diet)
+        self._last_pub_ms: float = 0.0
+        # Peers we've heard from this session: id -> {last_ts (monotonic)}.
+        self._peers: Dict[str, Dict[str, Any]] = {}
+        self._pub_thread: Optional[threading.Thread] = None
+        self._age_thread: Optional[threading.Thread] = None
+        self._lock = threading.Lock()
+
+    # ----------------- helpers ----------------- #
+
+    def _default_nick(self) -> str:
+        return f"Player-{self._peer_id[:4].upper()}"
+
+    def _topic(self, suffix: str) -> str:
+        return f"{self._topic_prefix}/{self._room}/{suffix}"
+
+    def _push_js(self, fn_name: str, payload: Any) -> None:
+        w = self._api._window()
+        if w is None:
+            return
+        try:
+            data = json.dumps(payload)
+            w.evaluate_js(f"window.{fn_name} && window.{fn_name}({data});")
+        except Exception as e:  # noqa: BLE001
+            log.debug("group _push_js(%s) failed: %s", fn_name, e)
+
+    def _emit_status(self) -> None:
+        self._push_js("applyGroupStatus", {
+            "connected": self._connected.is_set(),
+            "room": self._room or "",
+            "peer_id": self._peer_id,
+            "nickname": self._nickname,
+            "peer_count": len(self._peers),
+            "auto_rejoin": bool(
+                (self._api.get_config().get("group_sync", {}) or {}).get("auto_rejoin")
+            ),
+        })
+
+    # ----------------- public API (called from JsApi) ----------------- #
+
+    def is_available(self) -> bool:
+        return _HAS_PAHO
+
+    def status(self) -> dict:
+        return {
+            "available": _HAS_PAHO,
+            "connected": self._connected.is_set(),
+            "room": self._room or "",
+            "peer_id": self._peer_id,
+            "nickname": self._nickname,
+            "peer_count": len(self._peers),
+        }
+
+    def set_nickname(self, name: str) -> bool:
+        name = (name or "").strip()[: self.NICK_MAX]
+        if not name:
+            return False
+        self._nickname = name
+        self._api._mutate(lambda c: c.setdefault("group_sync", {}).update(
+            {"nickname": name}
+        ))
+        # Force-publish so peers see the new name promptly.
+        self._last_pub_ms = 0.0
+        if self._connected.is_set() and self._pending_pos is None:
+            # No position yet; just send a hello with empty coords.
+            self._publish_now(force_no_pos=True)
+        self._emit_status()
+        return True
+
+    def set_auto_rejoin(self, on: bool) -> bool:
+        self._api._mutate(lambda c: c.setdefault("group_sync", {}).update(
+            {"auto_rejoin": bool(on)}
+        ))
+        self._emit_status()
+        return True
+
+    def create_room(self) -> dict:
+        code = _gen_room_code()
+        return self.join_room(code)
+
+    def join_room(self, code: str) -> dict:
+        if not _HAS_PAHO:
+            return {"ok": False, "error": "paho-mqtt not installed; run `pip install -r requirements.txt`"}
+        code = (code or "").strip().lower()
+        if not _ROOM_RE.match(code):
+            return {"ok": False, "error": "Room code must be exactly 8 lowercase letters/digits"}
+        if self._room == code and self._connected.is_set():
+            return {"ok": True, "room": code, "noop": True}
+        # Disconnect any existing session first.
+        self.leave_room(_silent=True)
+        self._room = code
+        self._stop.clear()
+        try:
+            client = mqtt.Client(
+                client_id=self._peer_id,
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+                protocol=mqtt.MQTTv311,
+                transport="websockets",
+            )
+            client.tls_set()
+            client.ws_set_options(path=self._broker_path)
+            # LWT — published if we vanish without a clean disconnect.
+            lwt_payload = json.dumps({"v": self.PROTOCOL_VERSION, "id": self._peer_id})
+            client.will_set(self._topic("bye"), lwt_payload, qos=0, retain=False)
+            client.on_connect = self._on_connect
+            client.on_disconnect = self._on_disconnect
+            client.on_message = self._on_message
+            client.connect_async(self._broker_host, self._broker_port, keepalive=self.KEEPALIVE_S)
+            client.loop_start()
+            self._client = client
+        except Exception as e:  # noqa: BLE001
+            log.warning("group join_room failed: %s", e)
+            self._room = None
+            return {"ok": False, "error": f"MQTT connect failed: {e}"}
+        self._api._mutate(lambda c: c.setdefault("group_sync", {}).update(
+            {"last_room": code}
+        ))
+        # Start helper threads if not already running.
+        if self._pub_thread is None or not self._pub_thread.is_alive():
+            self._pub_thread = threading.Thread(
+                target=self._publish_loop, name="group-pub", daemon=True
+            )
+            self._pub_thread.start()
+        if self._age_thread is None or not self._age_thread.is_alive():
+            self._age_thread = threading.Thread(
+                target=self._age_out_loop, name="group-age", daemon=True
+            )
+            self._age_thread.start()
+        log.info("group: joining room=%s as peer_id=%s nick=%s",
+                 code, self._peer_id, self._nickname)
+        return {"ok": True, "room": code}
+
+    def leave_room(self, _silent: bool = False) -> dict:
+        client = self._client
+        room = self._room
+        # Clear state first so the publish loop bails immediately.
+        self._client = None
+        self._room = None
+        self._connected.clear()
+        with self._lock:
+            self._peers.clear()
+        self._pending_pos = None
+        self._pending_profile = None
+        if client is not None:
+            try:
+                if room is not None:
+                    payload = json.dumps({"v": self.PROTOCOL_VERSION, "id": self._peer_id})
+                    client.publish(f"{self._topic_prefix}/{room}/bye",
+                                   payload, qos=0, retain=False)
+                client.disconnect()
+                client.loop_stop()
+            except Exception as e:  # noqa: BLE001
+                log.debug("group leave teardown error: %s", e)
+        if not _silent:
+            self._push_js("applyPeerClear", {})
+            self._emit_status()
+            log.info("group: left room=%s", room)
+        return {"ok": True}
+
+    def push_position(self, x: float, y: float) -> None:
+        self._pending_pos = (float(x), float(y))
+        # Throttled publish — actual send happens in _publish_loop.
+
+    def push_profile(self, species: str, diet: str) -> None:
+        self._pending_profile = (str(species or ""), str(diet or ""))
+
+    def push_pin(self, x: float, y: float, label: str = "") -> dict:
+        if not (self._connected.is_set() and self._room and self._client):
+            return {"ok": False, "error": "not connected"}
+        payload = {
+            "v": self.PROTOCOL_VERSION, "id": self._peer_id,
+            "nick": self._nickname,
+            "x": float(x), "y": float(y),
+            "label": str(label or "")[:64],
+            "ts": time.time(),
+        }
+        try:
+            self._client.publish(self._topic("pin"), json.dumps(payload),
+                                 qos=0, retain=False)
+            return {"ok": True}
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": str(e)}
+
+    def send_chat(self, text: str) -> dict:
+        text = (text or "").strip()[: self.CHAT_MAX]
+        if not text:
+            return {"ok": False, "error": "empty"}
+        if not (self._connected.is_set() and self._room and self._client):
+            return {"ok": False, "error": "not connected"}
+        payload = {
+            "v": self.PROTOCOL_VERSION, "id": self._peer_id,
+            "nick": self._nickname, "text": text, "ts": time.time(),
+        }
+        try:
+            self._client.publish(self._topic("chat"), json.dumps(payload),
+                                 qos=0, retain=False)
+            return {"ok": True}
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": str(e)}
+
+    # ----------------- MQTT callbacks ----------------- #
+
+    def _on_connect(self, client, userdata, flags, rc, properties=None):
+        if rc != 0:
+            log.warning("group: MQTT connect failed rc=%s", rc)
+            return
+        self._connected.set()
+        # Subscribe to all 4 sub-topics under our room.
+        for suffix in ("pos", "bye", "pin", "chat"):
+            try:
+                client.subscribe(self._topic(suffix), qos=0)
+            except Exception as e:  # noqa: BLE001
+                log.warning("group: subscribe %s failed: %s", suffix, e)
+        log.info("group: connected to %s as peer_id=%s room=%s",
+                 self._broker_host, self._peer_id, self._room)
+        # Force an immediate publish so peers see us right away.
+        self._last_pub_ms = 0.0
+        self._publish_now()
+        self._emit_status()
+
+    def _on_disconnect(self, client, userdata, *args, **kwargs):
+        was = self._connected.is_set()
+        self._connected.clear()
+        if was:
+            log.info("group: disconnected from broker — paho will retry")
+        # Don't push applyPeerClear; markers stay until aging removes them.
+        self._emit_status()
+
+    def _on_message(self, client, userdata, msg):
+        try:
+            payload = json.loads(msg.payload.decode("utf-8"))
+        except Exception as e:  # noqa: BLE001
+            log.debug("group: bad payload on %s: %s", msg.topic, e)
+            return
+        peer_id = payload.get("id")
+        if not peer_id or peer_id == self._peer_id:
+            return  # ignore loopback / malformed
+        topic_suffix = msg.topic.rsplit("/", 1)[-1]
+        if topic_suffix == "pos":
+            with self._lock:
+                self._peers[peer_id] = {"last_ts": time.monotonic()}
+            self._push_js("applyPeerUpdate", payload)
+        elif topic_suffix == "bye":
+            with self._lock:
+                self._peers.pop(peer_id, None)
+            self._push_js("applyPeerDrop", [peer_id])
+        elif topic_suffix == "pin":
+            self._push_js("applyPeerPin", payload)
+        elif topic_suffix == "chat":
+            self._push_js("applyChatMessage", payload)
+
+    # ----------------- worker loops ----------------- #
+
+    def _publish_now(self, force_no_pos: bool = False) -> None:
+        """Build + send a single position payload right now (no throttle)."""
+        if not (self._connected.is_set() and self._room and self._client):
+            return
+        if self._pending_pos is None and not force_no_pos:
+            return
+        x, y = self._pending_pos if self._pending_pos else (0.0, 0.0)
+        species, diet = self._pending_profile or ("", "")
+        payload = {
+            "v": self.PROTOCOL_VERSION,
+            "id": self._peer_id, "nick": self._nickname,
+            "x": x, "y": y, "ts": time.time(),
+            "species": species, "diet": diet,
+        }
+        try:
+            self._client.publish(self._topic("pos"), json.dumps(payload),
+                                 qos=0, retain=False)
+            self._last_pub_ms = time.monotonic() * 1000.0
+        except Exception as e:  # noqa: BLE001
+            log.debug("group: publish pos failed: %s", e)
+
+    def _publish_loop(self) -> None:
+        while not self._stop.is_set():
+            time.sleep(0.10)
+            if not (self._connected.is_set() and self._room):
+                continue
+            now_ms = time.monotonic() * 1000.0
+            if now_ms - self._last_pub_ms < self._publish_interval_ms:
+                continue
+            if self._pending_pos is None:
+                continue
+            self._publish_now()
+
+    def _age_out_loop(self) -> None:
+        while not self._stop.is_set():
+            time.sleep(5.0)
+            if not self._room:
+                continue
+            now = time.monotonic()
+            stale_ids: List[str] = []
+            drop_ids: List[str] = []
+            with self._lock:
+                for pid, meta in list(self._peers.items()):
+                    age = now - meta["last_ts"]
+                    if age > self.AGE_DROP_S:
+                        drop_ids.append(pid)
+                        self._peers.pop(pid, None)
+                    elif age > self.AGE_STALE_S and not meta.get("stale"):
+                        meta["stale"] = True
+                        stale_ids.append(pid)
+            if stale_ids:
+                self._push_js("applyPeerFade", stale_ids)
+            if drop_ids:
+                self._push_js("applyPeerDrop", drop_ids)
+            if drop_ids:
+                self._emit_status()
+
+    def shutdown(self) -> None:
+        """Called once on app close — clean leave + thread stop."""
+        self._stop.set()
+        try:
+            self.leave_room(_silent=True)
+        except Exception:
+            pass
+
+
+# --------------------------------------------------------------------- #
 # Entry point
 # --------------------------------------------------------------------- #
 
@@ -1479,6 +1921,13 @@ def _on_closing(api: "JsApi", watcher: "ClipboardWatcher", hotkeys: "HotkeyManag
 
     def handler() -> None:
         log.info("shutting down")
+        # Group sync first — clean bye before our socket dies.
+        try:
+            grp = getattr(api, "_group", None)
+            if grp is not None:
+                grp.shutdown()
+        except Exception:
+            pass
         watcher.stop()
         hotkeys.unregister()
         # Stop the game-attach follower if it's running.
@@ -1524,6 +1973,21 @@ def _on_loaded(api: "JsApi", hotkeys: "HotkeyManager", cfg: Dict[str, Any]):
                 log.info("window transparency unavailable (non-Windows or HWND lookup failed)")
         except Exception as e:
             log.debug("initial window alpha apply failed: %s", e)
+        # Group sync: emit initial status so the JS chip starts in sync,
+        # then auto-rejoin if enabled and we have a remembered last_room.
+        try:
+            grp = getattr(api, "_group", None)
+            if grp is not None:
+                grp._emit_status()
+                gs = (cfg.get("group_sync") or {})
+                if gs.get("auto_rejoin") and gs.get("last_room"):
+                    log.info("group: auto-rejoin enabled, joining %s", gs["last_room"])
+                    threading.Thread(
+                        target=lambda: grp.join_room(gs["last_room"]),
+                        name="group-autorejoin", daemon=True,
+                    ).start()
+        except Exception as e:  # noqa: BLE001
+            log.debug("group auto-rejoin/init failed: %s", e)
 
     return handler
 
@@ -1576,6 +2040,10 @@ def main() -> int:
     autostart = bool(cfg.get("clipboard", {}).get("autostart", True))
     watcher = ClipboardWatcher(window, poll_ms=poll_ms)
     hotkeys = HotkeyManager(api, cfg)
+
+    # Group sync — if paho-mqtt is unavailable, the manager just no-ops.
+    group = GroupSyncManager(api)
+    api._set_group(group)
 
     window.events.loaded += _on_loaded(api, hotkeys, cfg)
     window.events.closing += _on_closing(api, watcher, hotkeys)

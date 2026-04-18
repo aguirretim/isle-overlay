@@ -57,6 +57,7 @@
       <div class="ctrl actions">
         <button type="button" id="btn-layers" class="btn-layers" title="Open menu: layer toggles, display preferences, food modes, trail controls, and OCR settings" aria-expanded="false">Menu &#x25BE;</button>
         <button type="button" id="btn-attach" class="btn-attach" title="Attach overlay to The Isle window (follows it as you move/resize the game)" aria-pressed="false">Attach</button>
+        <button type="button" id="btn-group" class="btn-group" title="Group sync — share live position with friends and chat in-game" aria-pressed="false">Group</button>
         <button type="button" id="btn-recenter" title="Recenter on player (Ctrl+Alt+R)">Recenter</button>
         <button type="button" id="btn-clear-loc" class="btn-clear-loc" title="Clear all live location data: breadcrumb trail, heading, current player marker, and every Shift+Click target pin. Map POIs + layer choices stay. Click twice to confirm.">Clear</button>
         <button type="button" id="btn-hide" title="Hide/Show overlay (Ctrl+Alt+M)">Hide</button>
@@ -321,6 +322,59 @@
       <button type="button" id="legend-show-all">Show all</button>
       <button type="button" id="legend-hide-all">Hide all</button>
     </footer>
+  </aside>
+
+  <!--
+    Group Sync panel — multiplayer position sharing + chat over MQTT.
+    Shares scaffolding with the layers panel for visual consistency.
+    Hidden until user clicks the "Group" button in the top bar.
+  -->
+  <aside id="group-panel" class="layers-panel group-panel hidden" aria-label="Group sync" role="dialog">
+    <header class="layers-panel-head">
+      <strong>Group Sync</strong>
+      <button type="button" id="btn-group-close" class="lp-close" aria-label="Close group panel">&times;</button>
+    </header>
+    <div class="group-body">
+      <label class="group-field">
+        <span>Nickname</span>
+        <input type="text" id="group-nickname-input" maxlength="16" placeholder="Player-XXXX" autocomplete="off">
+      </label>
+      <div class="group-status" id="group-status">Not connected</div>
+      <div class="group-actions" id="group-actions-not-connected">
+        <button type="button" id="btn-create-room" title="Generate a new 8-char room code and connect">Create Room</button>
+        <span class="or">or</span>
+        <input type="text" id="group-room-input" maxlength="8" placeholder="room code" pattern="[a-z0-9]{8}" spellcheck="false" autocomplete="off">
+        <button type="button" id="btn-join-room">Join</button>
+      </div>
+      <div class="group-room-display hidden" id="group-room-display">
+        <div class="group-room-line">
+          <span class="group-room-label">Room:</span>
+          <code id="group-room-code"></code>
+          <button type="button" id="btn-copy-room" class="btn-copy-room" title="Copy room code to clipboard">Copy</button>
+          <button type="button" id="btn-leave-room" class="btn-leave-room" title="Disconnect from this room">Leave</button>
+        </div>
+        <div class="group-room-share">Share the code with friends so they can Join.</div>
+      </div>
+      <p class="group-privacy-note">
+        <strong>Privacy:</strong> anyone with the room code can see your live position and chat.
+        Share it only with friends you trust.
+      </p>
+      <div class="group-peer-section">
+        <h4 class="group-peer-heading">Peers <span id="group-peer-count">(0)</span></h4>
+        <ul id="group-peer-list" class="group-peer-list"></ul>
+      </div>
+      <div class="group-chat-section hidden" id="group-chat-section">
+        <h4 class="group-peer-heading">Chat</h4>
+        <div id="group-chat-log" class="group-chat-log" aria-live="polite"></div>
+        <div class="group-chat-row">
+          <input type="text" id="group-chat-input" maxlength="500" placeholder="Type a message and press Enter" autocomplete="off">
+          <button type="button" id="btn-chat-send">Send</button>
+        </div>
+      </div>
+      <label class="group-autorejoin">
+        <input type="checkbox" id="group-auto-rejoin"> Auto-rejoin last room on launch
+      </label>
+    </div>
   </aside>
 
   <!-- Full-window map container -->

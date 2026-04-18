@@ -124,6 +124,19 @@
     return L.latLng(CAL.image_height_px - py, px);
   }
 
+  // Inverse of worldToLatLng — used by Group Sync's shared-pin publish so
+  // a Shift+Click on the local map sends real Unreal-cm coords to peers.
+  function latLngToWorld(ll) {
+    const lng = ll.lng;
+    const invY = CAL.image_height_px - ll.lat;
+    let rawX, rawY;
+    if (CAL.axis_X === "H") { rawX = invY;  rawY = lng;  }
+    else                    { rawX = lng;   rawY = invY; }
+    const sx = rawX / CAL_PX_PER_UNIT_V + CAL.min_X;
+    const sy = rawY / CAL_PX_PER_UNIT_H + CAL.min_Y;
+    return { x: sx * CAL.unreal_to_simple_divisor, y: sy * CAL.unreal_to_simple_divisor };
+  }
+
   // --------------------------------------------------------------------
   // 2. Map bootstrap
   // --------------------------------------------------------------------
@@ -1440,6 +1453,11 @@
       if (cb) cb.checked = true;
     }
     if (typeof refreshLegendVisibility === "function") refreshLegendVisibility();
+    // Group sync: also broadcast the pin so peers see it.
+    if (api && api.ready && groupConnected) {
+      const wxy = latLngToWorld(ev.latlng);
+      callApi("group_publish_pin", wxy.x, wxy.y, name);
+    }
   });
 
   // --------------------------------------------------------------------
@@ -1725,6 +1743,9 @@
     if (stDot)   stDot.classList.add("live");
     if (stText)  stText.textContent = "Live";
     if (stCoord) stCoord.textContent = `x=${x.toFixed(0)}  y=${y.toFixed(0)}`;
+    // Group sync: relay our position to the room (if any). Throttling is
+    // server-side in Python so spamming this is fine.
+    if (api && api.ready) callApi("group_publish_position", x, y);
     return true;
   };
 
@@ -2039,7 +2060,272 @@
     lastProfile = profile || null;
     applyProfileAutoFilter(profile);
     renderProfileChip(profile);
+    // Group sync: piggyback species/diet so peers can label our marker.
+    if (api && api.ready && profile) {
+      const sp = (profile.preferred_food && profile.preferred_food.length)
+        ? "" : "";  // we don't know our OWN species from preferred-food
+      callApi("group_publish_profile", sp, profile.diet || "");
+    }
   };
+
+  // ------------------------------------------------------------------- //
+  //  Group Sync — peer markers, shared pins, chat                        //
+  //                                                                       //
+  //  Python side (GroupSyncManager) calls these window.* functions when  //
+  //  MQTT messages arrive. We render colored peer dots, fade them when   //
+  //  they go stale, and drop them on clean leave or 2-min timeout.       //
+  // ------------------------------------------------------------------- //
+  const peers = new Map();        // id -> {marker, trailLine, trail[], color, nick, species, diet, lastTs, stale}
+  const peerPinMarkers = new Map();  // pinId -> Leaflet marker
+  // 8 colors picked for contrast against basemap and each other; never
+  // includes hot-pink (#ff3dc0) which is reserved for the LOCAL player.
+  const PEER_COLORS = ["#00d4ff","#ffae00","#7cff5b","#c26bff","#ff7aa8","#34e2b4","#ffdd33","#6fa8ff"];
+  let chatUnreadCount = 0;
+  let groupConnected = false;
+  let groupRoom = "";
+  let groupNickname = "";
+  const groupChatHistory = [];   // {nick, text, ts, mine, color}
+  const CHAT_HISTORY_MAX = 100;
+
+  function _peerColorForId(peerId) {
+    // Linear-probe a free color slot; fall back to hash-mod if all 8 taken.
+    const used = new Set();
+    for (const p of peers.values()) used.add(p.color);
+    for (const c of PEER_COLORS) if (!used.has(c)) return c;
+    let h = 0;
+    for (let i = 0; i < peerId.length; i++) h = (h * 31 + peerId.charCodeAt(i)) >>> 0;
+    return PEER_COLORS[h % PEER_COLORS.length];
+  }
+
+  function _makePeerIcon(color, nick, species) {
+    const labelExtra = species ? ` <small>${escapeHtml(species)}</small>` : "";
+    return L.divIcon({
+      className: "peer-icon",
+      html: `<div class="peer-dot" style="--peer-color:${color}"></div>` +
+            `<div class="peer-label" style="--peer-color:${color}">${escapeHtml(nick || "?")}${labelExtra}</div>`,
+      iconSize: [16, 30],
+      iconAnchor: [8, 8],
+    });
+  }
+
+  window.applyPeerUpdate = function applyPeerUpdate(payload) {
+    if (!payload || !payload.id) return;
+    const id = String(payload.id);
+    const x = Number(payload.x), y = Number(payload.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const ll = worldToLatLng(x, y);
+    let p = peers.get(id);
+    if (!p) {
+      p = {
+        marker: null, trailLine: null, trail: [],
+        color: _peerColorForId(id), nick: payload.nick || id.slice(0,4),
+        species: payload.species || "", diet: payload.diet || "",
+        lastTs: Date.now(), stale: false,
+      };
+      peers.set(id, p);
+    } else {
+      // If nickname or species changed, re-render the icon.
+      if (payload.nick && payload.nick !== p.nick) p.nick = payload.nick;
+      if ((payload.species || "") !== p.species) p.species = payload.species || "";
+      p.diet = payload.diet || p.diet;
+    }
+    p.lastTs = Date.now();
+    p.stale = false;
+    // Build/refresh marker icon.
+    const icon = _makePeerIcon(p.color, p.nick, p.species);
+    if (!p.marker) {
+      p.marker = L.marker(ll, { icon, interactive: false, keyboard: false, zIndexOffset: 800 }).addTo(map);
+    } else {
+      p.marker.setIcon(icon);
+      p.marker.setLatLng(ll);
+      const el = p.marker.getElement();
+      if (el) el.classList.remove("peer-stale");
+    }
+    // Trail (cap 60 points).
+    p.trail.push(ll);
+    if (p.trail.length > 60) p.trail.shift();
+    if (!p.trailLine) {
+      p.trailLine = L.polyline(p.trail, {
+        color: p.color, weight: 2, opacity: 0.6, dashArray: "3,5",
+        interactive: false,
+      }).addTo(map);
+    } else {
+      p.trailLine.setLatLngs(p.trail);
+    }
+    _renderPeerList();
+    _updateGroupButtonLabel();
+  };
+
+  window.applyPeerFade = function applyPeerFade(idList) {
+    if (!Array.isArray(idList)) return;
+    for (const id of idList) {
+      const p = peers.get(id);
+      if (!p || !p.marker) continue;
+      p.stale = true;
+      const el = p.marker.getElement();
+      if (el) el.classList.add("peer-stale");
+      if (p.trailLine) p.trailLine.setStyle({ opacity: 0.25 });
+    }
+    _renderPeerList();
+  };
+
+  window.applyPeerDrop = function applyPeerDrop(idList) {
+    if (!Array.isArray(idList)) return;
+    for (const id of idList) {
+      const p = peers.get(id);
+      if (!p) continue;
+      try { if (p.marker)    map.removeLayer(p.marker);    } catch(_) {}
+      try { if (p.trailLine) map.removeLayer(p.trailLine); } catch(_) {}
+      peers.delete(id);
+    }
+    _renderPeerList();
+    _updateGroupButtonLabel();
+  };
+
+  window.applyPeerClear = function applyPeerClear() {
+    for (const id of Array.from(peers.keys())) {
+      const p = peers.get(id);
+      try { if (p && p.marker)    map.removeLayer(p.marker);    } catch(_) {}
+      try { if (p && p.trailLine) map.removeLayer(p.trailLine); } catch(_) {}
+    }
+    peers.clear();
+    for (const m of peerPinMarkers.values()) {
+      try { map.removeLayer(m); } catch(_) {}
+    }
+    peerPinMarkers.clear();
+    _renderPeerList();
+    _updateGroupButtonLabel();
+  };
+
+  window.applyPeerPin = function applyPeerPin(payload) {
+    if (!payload || !payload.id) return;
+    const x = Number(payload.x), y = Number(payload.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const ll = worldToLatLng(x, y);
+    const p = peers.get(payload.id);
+    const color = (p && p.color) || PEER_COLORS[0];
+    const pinId = `${payload.id}-${payload.ts || Date.now()}`;
+    const icon = L.divIcon({
+      className: "peer-pin",
+      html: `<div class="peer-pin-glyph" style="--peer-color:${color}">!</div>` +
+            `<div class="peer-pin-label" style="--peer-color:${color}">${escapeHtml(payload.label || payload.nick || "pin")}</div>`,
+      iconSize: [16, 30],
+      iconAnchor: [8, 8],
+    });
+    const m = L.marker(ll, { icon, interactive: false, keyboard: false, zIndexOffset: 750 }).addTo(map);
+    peerPinMarkers.set(pinId, m);
+    // Auto-expire the pin after 5 minutes to keep the map clean.
+    setTimeout(() => {
+      try { map.removeLayer(m); } catch(_) {}
+      peerPinMarkers.delete(pinId);
+    }, 5 * 60 * 1000);
+  };
+
+  window.applyChatMessage = function applyChatMessage(payload) {
+    if (!payload || !payload.text) return;
+    const id = String(payload.id || "");
+    const p = peers.get(id);
+    const color = (p && p.color) || "#bbbbbb";
+    const entry = {
+      nick: payload.nick || id.slice(0,4),
+      text: String(payload.text).slice(0, 500),
+      ts: payload.ts || Date.now() / 1000,
+      mine: false,
+      color,
+    };
+    groupChatHistory.push(entry);
+    if (groupChatHistory.length > CHAT_HISTORY_MAX) groupChatHistory.shift();
+    _renderChatMessage(entry);
+    // Unread badge if the modal is closed.
+    const panel = document.getElementById("group-panel");
+    if (!panel || panel.classList.contains("hidden")) {
+      chatUnreadCount += 1;
+      _updateGroupButtonLabel();
+    }
+  };
+
+  window.applyGroupStatus = function applyGroupStatus(s) {
+    if (!s) return;
+    groupConnected = !!s.connected;
+    groupRoom = s.room || "";
+    groupNickname = s.nickname || "";
+    _renderGroupStatusUi(s);
+    _updateGroupButtonLabel();
+  };
+
+  function _renderChatMessage(entry) {
+    const log = document.getElementById("group-chat-log");
+    if (!log) return;
+    const row = document.createElement("div");
+    row.className = "group-chat-row-msg" + (entry.mine ? " mine" : "");
+    row.innerHTML =
+      `<span class="chat-nick" style="color:${entry.color}">${escapeHtml(entry.nick)}</span>` +
+      `<span class="chat-text">${escapeHtml(entry.text)}</span>`;
+    log.appendChild(row);
+    while (log.childElementCount > CHAT_HISTORY_MAX) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function _renderPeerList() {
+    const ul = document.getElementById("group-peer-list");
+    const counter = document.getElementById("group-peer-count");
+    if (counter) counter.textContent = `(${peers.size})`;
+    if (!ul) return;
+    ul.innerHTML = "";
+    for (const [id, p] of peers.entries()) {
+      const li = document.createElement("li");
+      li.className = "group-peer-item" + (p.stale ? " peer-stale" : "");
+      li.innerHTML =
+        `<span class="peer-swatch" style="background:${p.color}"></span>` +
+        `<span class="peer-nick">${escapeHtml(p.nick)}</span>` +
+        (p.species ? `<span class="peer-species">${escapeHtml(p.species)}</span>` : "") +
+        (p.diet    ? `<span class="peer-diet">${escapeHtml(p.diet)}</span>` : "");
+      ul.appendChild(li);
+    }
+  }
+
+  function _renderGroupStatusUi(s) {
+    const statusEl = document.getElementById("group-status");
+    const display  = document.getElementById("group-room-display");
+    const code     = document.getElementById("group-room-code");
+    const actions  = document.getElementById("group-actions-not-connected");
+    const chatSec  = document.getElementById("group-chat-section");
+    const nickIn   = document.getElementById("group-nickname-input");
+    const arBox    = document.getElementById("group-auto-rejoin");
+    if (s.connected) {
+      if (statusEl) statusEl.textContent = `Connected as ${s.nickname || s.peer_id.slice(0,4)}`;
+      if (display)  display.classList.remove("hidden");
+      if (code)     code.textContent = s.room;
+      if (actions)  actions.classList.add("hidden");
+      if (chatSec)  chatSec.classList.remove("hidden");
+    } else {
+      if (statusEl) statusEl.textContent = s.available === false
+        ? "Group sync unavailable (paho-mqtt missing)"
+        : "Not connected";
+      if (display)  display.classList.add("hidden");
+      if (actions)  actions.classList.remove("hidden");
+      if (chatSec)  chatSec.classList.add("hidden");
+    }
+    if (nickIn && document.activeElement !== nickIn && s.nickname) nickIn.value = s.nickname;
+    if (arBox && typeof s.auto_rejoin === "boolean") arBox.checked = s.auto_rejoin;
+  }
+
+  function _updateGroupButtonLabel() {
+    const btn = document.getElementById("btn-group");
+    if (!btn) return;
+    btn.classList.toggle("is-connected", groupConnected);
+    let label = "Group";
+    if (groupConnected && peers.size > 0) label = `Group (${peers.size})`;
+    else if (groupConnected) label = "Group";
+    if (chatUnreadCount > 0) label += " •";
+    btn.textContent = label;
+    btn.setAttribute("aria-pressed", groupConnected ? "true" : "false");
+  }
+  // Hook into the existing Shift+Click pin so clicks also push to the group.
+  // (Only fires if connected; harmless otherwise.)
+  if (typeof window._origAddTargetPin === "undefined") {
+    // Wire later in the existing pin handler — see wireUi() additions below.
+  }
 
   function applyConfig(cfg) {
     const op = clamp(Number(cfg.opacity), 0.10, 1.00, 0.85);
@@ -2583,6 +2869,122 @@
         }
       });
     }
+
+    // ----- Group sync modal wiring ----- //
+    const groupBtn       = document.getElementById("btn-group");
+    const groupPanel     = document.getElementById("group-panel");
+    const groupCloseBtn  = document.getElementById("btn-group-close");
+    const createBtn      = document.getElementById("btn-create-room");
+    const joinBtn        = document.getElementById("btn-join-room");
+    const roomInput      = document.getElementById("group-room-input");
+    const leaveBtn       = document.getElementById("btn-leave-room");
+    const copyBtn        = document.getElementById("btn-copy-room");
+    const nickInput      = document.getElementById("group-nickname-input");
+    const arBox          = document.getElementById("group-auto-rejoin");
+    const chatInput      = document.getElementById("group-chat-input");
+    const chatSendBtn    = document.getElementById("btn-chat-send");
+
+    function openGroupPanel(open) {
+      if (!groupPanel) return;
+      const willOpen = (typeof open === "boolean") ? open : groupPanel.classList.contains("hidden");
+      groupPanel.classList.toggle("hidden", !willOpen);
+      if (willOpen) {
+        chatUnreadCount = 0;
+        _updateGroupButtonLabel();
+        // Refresh status from Python so the panel shows current state.
+        callApi("group_status").then((s) => { if (s) window.applyGroupStatus(s); });
+      }
+    }
+    if (groupBtn)      groupBtn.addEventListener("click", () => openGroupPanel());
+    if (groupCloseBtn) groupCloseBtn.addEventListener("click", () => openGroupPanel(false));
+    if (createBtn) {
+      createBtn.addEventListener("click", async () => {
+        createBtn.disabled = true;
+        try {
+          const r = await callApi("group_create_room");
+          if (!r || !r.ok) {
+            alert("Create room failed: " + (r && r.error ? r.error : "unknown"));
+          }
+        } finally { createBtn.disabled = false; }
+      });
+    }
+    if (joinBtn && roomInput) {
+      const doJoin = async () => {
+        const code = (roomInput.value || "").trim().toLowerCase();
+        if (!/^[a-z0-9]{8}$/.test(code)) {
+          alert("Room code must be exactly 8 letters/digits");
+          return;
+        }
+        joinBtn.disabled = true;
+        try {
+          const r = await callApi("group_join_room", code);
+          if (!r || !r.ok) alert("Join failed: " + (r && r.error ? r.error : "unknown"));
+        } finally { joinBtn.disabled = false; }
+      };
+      joinBtn.addEventListener("click", doJoin);
+      roomInput.addEventListener("keydown", (e) => { if (e.key === "Enter") doJoin(); });
+    }
+    if (leaveBtn) {
+      leaveBtn.addEventListener("click", () => callApi("group_leave_room"));
+    }
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => {
+        const code = document.getElementById("group-room-code");
+        if (!code || !code.textContent) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code.textContent).then(() => {
+            copyBtn.textContent = "Copied";
+            setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+          });
+        }
+      });
+    }
+    if (nickInput) {
+      const commitNick = () => {
+        const v = (nickInput.value || "").trim();
+        if (v) callApi("group_set_nickname", v);
+      };
+      nickInput.addEventListener("blur", commitNick);
+      nickInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { commitNick(); nickInput.blur(); } });
+    }
+    if (arBox) {
+      arBox.addEventListener("change", () => callApi("group_set_auto_rejoin", !!arBox.checked));
+    }
+    if (chatInput && chatSendBtn) {
+      const sendChat = async () => {
+        const text = (chatInput.value || "").trim().slice(0, 500);
+        if (!text) return;
+        const r = await callApi("group_send_chat", text);
+        if (r && r.ok) {
+          // Echo locally — peers also receive via MQTT but the sender
+          // doesn't get its own publish back, so add it here.
+          const entry = {
+            nick: groupNickname || "you", text, ts: Date.now()/1000,
+            mine: true, color: "#ff3dc0",
+          };
+          groupChatHistory.push(entry);
+          if (groupChatHistory.length > CHAT_HISTORY_MAX) groupChatHistory.shift();
+          _renderChatMessage(entry);
+          chatInput.value = "";
+        } else {
+          alert("Send failed: " + (r && r.error ? r.error : "unknown"));
+        }
+      };
+      chatInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendChat(); });
+      chatSendBtn.addEventListener("click", sendChat);
+    }
+    // Outside-click + Esc dismissal for the group panel (mirrors layers).
+    document.addEventListener("click", (e) => {
+      if (!groupPanel || groupPanel.classList.contains("hidden")) return;
+      if (groupPanel.contains(e.target)) return;
+      if (groupBtn && groupBtn.contains(e.target)) return;
+      openGroupPanel(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && groupPanel && !groupPanel.classList.contains("hidden")) {
+        openGroupPanel(false);
+      }
+    });
   }
 
   /** Update the Attach button + body class to reflect attach state. */
