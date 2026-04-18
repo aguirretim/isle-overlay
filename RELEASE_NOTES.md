@@ -1,0 +1,86 @@
+## v1.0.0 — first public release
+
+The full Isle Overlay as a zipped Windows app. No Python install
+required — just download, unzip, run.
+
+### What's in this release
+
+**Core overlay**
+- Always-on-top, frameless, draggable map window that sits over
+  *The Isle: Evrima* in Borderless Windowed mode
+- Full Gateway basemap bundled (~4.4 MB, sourced from VulnonaMAP)
+- 946 POIs across 22 categories with accurate coordinate calibration
+- Clipboard + Tab→OCR auto-capture so your player marker follows
+  your in-game position without any clicking
+- Per-axis outlier rejection + two-sample OCR agreement so a
+  misread digit can't teleport your dot
+- Trail breadcrumbs with heading arrow, Shift+Click waypoint pins,
+  4 window transparency modes, attach-to-game follower
+
+**Group Sync (multi-player)**
+- Create or join an 8-char room code; share with up to 8 friends
+- Live peer positions, breadcrumbs, shared Shift+Click target pins,
+  and a rolling text chat — all over a public MQTT broker with no
+  account required
+- Auto-rejoin your last room on launch (opt-in)
+- Each peer gets a distinct color from an 8-color palette; your own
+  color is a freely chosen hex via a color wheel picker
+
+**Status Report OCR**
+- Parses Diet, Server, Player count, in-game Time, and the full
+  Preferred Food list (including the Sanctuary premium tier for
+  herbivores)
+- Auto-enables the food layers you can actually eat — Carnivore
+  gets AI prey (Boar, Deer, etc.), Herbivore gets plants (Banana,
+  Mango, Apollans, Sanctuary Mushroom, etc.) across 27 species
+- Hover any food or dino name for an in-game reference image
+
+**Player identity**
+- Pick your own marker color from a native color wheel
+- Pick your playable dino from a dropdown (19 species, grouped by
+  diet) — marker shows the actual dino's in-game art
+
+### Download
+
+**File:** `isle-overlay-v1.0.0.zip`
+**Size:** 42 MB (compressed); ~104 MB when extracted
+**SHA256:** `4CE7A7E2ED58F5C258BC8388260103C570F08FC834706C436B5C7126AC354BF9`
+
+### How to run (non-technical friends)
+
+1. Download the ZIP above.
+2. Right-click the ZIP → **Properties** → tick **Unblock** → **OK**.
+3. Extract the ZIP anywhere (Desktop, a new folder, etc.).
+4. Open the extracted folder and double-click **`isle-overlay.exe`**.
+5. First launch only: if Windows shows *"Windows protected your PC"*,
+   click **More info → Run anyway**. One-time prompt. Windows
+   remembers your choice after that.
+
+### Why does Windows warn me?
+
+This is a free app made by a friend. Because it isn't signed by a
+paid certificate authority, Windows doesn't recognize the publisher
+yet. The full source code is public at
+https://github.com/aguirretim/isle-overlay — every line is
+inspectable. The warning goes away after you click *Run anyway* on
+your first launch.
+
+### Per-user state
+
+Your settings (window position, color, nickname, last Group Sync
+room, layer toggles) are saved to
+`%APPDATA%\isle-overlay\config.json` — separate from the extracted
+folder, so you can delete or replace the app folder without losing
+your settings.
+
+### Known caveats
+
+- **First launch SmartScreen popup** — normal for any unsigned app.
+  One *Run anyway* click fixes it permanently for you.
+- **Windows OCR language pack** is required for the Tab
+  auto-capture feature. Most Windows 10/11 installs already have
+  it; if not, Settings → Apps → Optional features → Add a feature
+  → search *"OCR"* → install the English pack.
+- **MQTT Group Sync** uses a public broker (broker.hivemq.com).
+  Anyone with your 8-character room code can see positions and
+  chat — only share codes with friends you trust.
