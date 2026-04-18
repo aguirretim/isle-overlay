@@ -1150,13 +1150,18 @@ class JsApi:
         log.log(lvl, "[js] %s", msg)
 
     def quit_app(self) -> None:
-        """Graceful shutdown triggered from JS (e.g. a close button)."""
-        w = self._win
-        if w is not None:
-            try:
-                w.destroy()
-            except Exception:
-                pass
+        """Fast shutdown triggered from JS (e.g. the X button).
+
+        Runs the exit sequence in a detached daemon thread so this
+        method returns immediately to the JS bridge, then calls
+        os._exit(0) within ~50ms — the window vanishes from the
+        screen at the same moment the process disappears from Task
+        Manager, matching normal Windows app close behavior.
+        """
+        threading.Thread(
+            target=_fast_shutdown, args=(self,),
+            daemon=True, name="quit-app",
+        ).start()
 
 
 # --------------------------------------------------------------------- #
@@ -1954,61 +1959,68 @@ class GroupSyncManager:
 # --------------------------------------------------------------------- #
 
 
+def _fast_shutdown(api: "JsApi") -> None:
+    """Make the app disappear from the user's screen, then terminate.
+
+    Target: the window is visually gone within <50ms of the X click, so
+    it *feels* as instant as any other Windows app. The actual process
+    termination may take another 1-2 seconds while Windows reaps the
+    WebView2 child processes, but the user doesn't see that — by then
+    their cursor has moved on.
+
+    Order (chosen for minimum perceived latency):
+      1. Hide the window FIRST — SW_HIDE is a single Win32 call, the
+         pixels are gone from the screen immediately.
+      2. Save config (fast, ~5ms) — user's last window geometry,
+         nickname, color, etc. Can't skip.
+      3. Keyboard unhook — quick and polite.
+      4. os._exit(0) — force-terminate. The paho-mqtt LWT tells peers
+         we're gone; daemon threads die with the process.
+    """
+    # 1. VISUAL close first — this is what the user perceives as "closed".
+    try:
+        w = api._window()
+        if w is not None:
+            w.hide()
+    except Exception:
+        pass
+
+    # 2. Persist settings.
+    try:
+        save_config(api.get_config())
+    except Exception:
+        pass
+
+    # 3. Keyboard cleanup (fast — avoids ghost hooks across launches).
+    try:
+        keyboard.unhook_all_hotkeys()
+    except Exception:
+        pass
+    try:
+        keyboard.unhook_all()
+    except Exception:
+        pass
+
+    log.info("shutdown: os._exit(0)")
+    os._exit(0)
+
+
 def _on_closing(api: "JsApi", watcher: "ClipboardWatcher", hotkeys: "HotkeyManager"):
     """Return a no-arg callback suitable for ``window.events.closing``.
 
-    Schedules a HARD os._exit(0) from a daemon Timer ~1.5s after close
-    starts. This is the bulletproof path that guarantees the process
-    dies even when:
-      * pywebview.start()'s message loop doesn't return after destroy
-        (a known issue in some PyInstaller + WebView2 combinations)
-      * a paho-mqtt or keyboard-lib thread is stuck in a blocking call
-      * the Edge WebView2 runtime holds background workers open
-
-    Normal case: the orderly cleanup below + webview natural teardown
-    exits Python in <500ms; the Timer never fires.
-    Hang case: Timer fires at 1.5s and force-kills everything. User
-    sees the window close and never notices a difference.
+    The window-close path (user closes via Win10 shutdown, task-bar
+    End task, or anything other than our own X button) goes through
+    here — we route it into the same _fast_shutdown helper so behavior
+    matches whichever close mechanism fires.
     """
 
-    def _force_exit_after(delay_s: float) -> None:
-        def _go() -> None:
-            log.info("force-exit timer fired (%.1fs) -> os._exit(0)", delay_s)
-            os._exit(0)
-        t = threading.Timer(delay_s, _go)
-        t.daemon = True
-        t.start()
-
     def handler() -> None:
-        log.info("shutting down")
-        # Schedule the hard exit FIRST, before running cleanup. If
-        # cleanup finishes fast and webview returns cleanly, main()
-        # exits normally and the timer never fires. If anything hangs,
-        # the timer guarantees we die at t+1.5s.
-        _force_exit_after(1.5)
-
-        # Group sync first — clean bye before our socket dies.
-        try:
-            grp = getattr(api, "_group", None)
-            if grp is not None:
-                grp.shutdown()
-        except Exception:
-            pass
-        watcher.stop()
-        hotkeys.unregister()
-        # Stop the game-attach follower if it's running.
-        try:
-            att = getattr(api, "_game_attach", None)
-            if att and att.is_alive():
-                att.stop()
-        except Exception:
-            pass
-        # Best-effort final config flush (window geometry is pushed from
-        # JS on close; this just ensures whatever is in memory is on disk).
-        try:
-            save_config(api.get_config())
-        except OSError as e:
-            log.warning("final config save failed: %s", e)
+        log.info("shutting down (closing event)")
+        # Run on a daemon thread so pywebview's GUI thread isn't blocked.
+        threading.Thread(
+            target=_fast_shutdown, args=(api,),
+            daemon=True, name="shutdown",
+        ).start()
 
     return handler
 
