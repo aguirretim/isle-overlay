@@ -100,6 +100,29 @@ No Python install, no setup, just:
 > Both are free one-click installers from Microsoft. The overlay now
 > detects this on startup and opens those pages for you automatically.
 
+#### Troubleshooting: `Failed to resolve Python.Runtime.Loader.Initialize`
+
+If you see this error (even though the runtimes above are installed):
+you almost certainly forgot step **2** — unblocking the ZIP before
+extracting. Windows tags internet-downloaded ZIPs with a "mark of the
+web", and if you extract without unblocking first, every DLL inside
+inherits the mark. .NET then refuses to load those DLLs as managed
+assemblies, which is what pywebview needs.
+
+**Fix:**
+
+1. Delete the extracted `isle-overlay-vX.Y.Z/` folder.
+2. Find the original `.zip` file, right-click → **Properties** → tick
+   **Unblock** at the bottom → **OK**.
+3. Re-extract the ZIP.
+4. Launch `isle-overlay.exe` again.
+
+(v1.0.2+ also strips the mark automatically on every launch, so a
+plain re-launch may fix it too. Third-party antivirus — Avast,
+Kaspersky, Norton — occasionally strips `Python.Runtime.dll` as a
+false positive; temporarily disabling it during the first launch is
+the last-resort workaround.)
+
 **Why does Windows warn me?** This is a free app shared by a friend.
 It isn't signed by a paid certificate authority, so Windows doesn't
 recognize the publisher yet. The full source is public in this repo —

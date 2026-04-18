@@ -37,12 +37,13 @@ from typing import Any, Dict, List, Optional, Tuple
 import keyboard
 import pyperclip
 
-# Runtime prereq gate — pywebview's Windows backend loads pythonnet at import
-# time and hard-crashes with an opaque "Unhandled exception in script" popup
-# if .NET Framework 4.7.2+ or the Edge WebView2 Runtime is missing. We probe
-# the registry first and show a helpful installer dialog; the try/except
-# below catches the rare case where the registry says OK but pythonnet still
-# fails (installed-but-broken runtime).
+# Runtime prereq gate. pywebview only loads pythonnet later, from
+# guilib.initialize() during webview.start() — i.e. deep inside the GUI
+# loop, well after `import webview` succeeds. So wrapping the import is
+# useless; prereq_check.ensure_windows_prereqs() instead (a) verifies
+# .NET + WebView2 via registry, (b) silently strips the Mark-of-the-Web
+# ADS from every bundled DLL so CAS doesn't reject them, (c) canary
+# imports clr to force any remaining failure to fire here.
 from prereq_check import ensure_windows_prereqs, show_runtime_error_dialog
 
 ensure_windows_prereqs()

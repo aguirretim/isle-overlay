@@ -1,3 +1,29 @@
+## v1.0.2 — actually catches the pythonnet crash this time
+
+v1.0.1 moved the prereq check to before `import webview`, but pywebview's
+Windows backend doesn't load pythonnet at import time — it defers it to
+`guilib.initialize()`, which only runs during `webview.start()`. That
+meant the guard was wrapping the wrong spot and the crash still
+reached users as an "Unhandled exception in script" popup.
+
+v1.0.2 fixes it three ways:
+
+1. **Mark-of-the-Web scrub.** When Windows downloads a ZIP from the web
+   and the user extracts it without clicking Properties → Unblock first,
+   every DLL inside inherits a `Zone.Identifier` alternate data stream.
+   .NET Framework's code-access-security then refuses to resolve managed
+   entry points in those DLLs — the exact signature of the crash users
+   were seeing. Startup now strips the ADS from every bundled binary
+   silently, fixing the most common root cause without any user action.
+
+2. **pythonnet canary.** We now eagerly `import clr` during the prereq
+   check so any runtime failure happens inside our try/except and
+   surfaces as a readable dialog instead of a traceback popup.
+
+3. **Better error text.** The dialog now lists the "Unblock the ZIP
+   before extracting" step first, since that's the single fix that
+   resolves 90% of reports.
+
 ## v1.0.1 — friendlier runtime-missing error
 
 Patch release. Only one change: when `isle-overlay.exe` is run on a
