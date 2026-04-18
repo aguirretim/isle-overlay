@@ -64,15 +64,14 @@ pip install -r requirements.txt
 python overlay_app.py
 ```
 
-### Basemap (one-time, personal use)
+### Basemap (bundled in repo)
 
-The Vulnona webp tile is **not committed** to this repo (imagery copyright belongs to Afterthought LLC). Fetch it locally:
-
-```bat
-python scripts/fetch_vulnona_basemap.py
-```
-
-Downloads `Gateway_v0.21/4.webp` (~4.4 MB) to `web/assets/gateway.webp`. Same URL any browser visiting VulnonaMAP hits — this is a personal-use local download, not redistribution.
+The Gateway basemap (`web/assets/gateway.webp`, ~4.4 MB) is **bundled with this
+repo** for one-click setup — no manual download needed. Original Gateway map
+imagery is created and copyrighted by **VulnonaMAP** ([vulnona.com](https://vulnona.com/game/map/));
+their work is used here with attribution for the convenience of overlay users
+(see *Data sources & attribution* below). If a newer Gateway revision is
+released, refetch it with `python scripts/fetch_vulnona_basemap.py`.
 
 ---
 

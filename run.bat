@@ -186,24 +186,9 @@ if exist "web\assets\gateway.png" (
     goto :launch
 )
 
-echo     %TAG_INFO%  No basemap found yet.
-echo          The overlay works without one  %CGRAY%(POIs on a dark background)%CRESET%,
-echo          but is much more useful  %CBOLD%WITH%CRESET%  the map image.
-echo.
-set /p "GRAB=          %CCYAN%Download the Vulnona basemap now?%CRESET%  %CBOLD%[Y/n]%CRESET%  "
-if /i "!GRAB!"=="n" (
-    echo     %TAG_OK%  Skipping. You can fetch it later with:
-    echo            %CCYAN%python scripts\fetch_vulnona_basemap.py%CRESET%
-) else (
-    echo     %TAG_INFO%  Fetching basemap from vulnona.com  %CGRAY%^(approx 4 MB^)%CRESET%...
-    python scripts\fetch_vulnona_basemap.py
-    if errorlevel 1 (
-        echo     %TAG_WARN%  Basemap fetch failed. Retry later with:
-        echo            %CCYAN%python scripts\fetch_vulnona_basemap.py%CRESET%
-    ) else (
-        echo     %TAG_OK%  Basemap downloaded
-    )
-)
+echo     %TAG_WARN%  Basemap missing  %CGRAY%^(should be bundled in the repo^)%CRESET%
+echo          Re-fetch with:  %CCYAN%python scripts\fetch_vulnona_basemap.py%CRESET%
+echo          The overlay will run with POIs on a dark background until then.
 
 :launch
 

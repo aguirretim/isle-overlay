@@ -1,11 +1,11 @@
 # ---------------------------------------------------------------------------
-# Basemap images — personal-use local downloads, NOT for redistribution.
-# The fetcher (scripts/fetch_vulnona_basemap.py) pulls these from vulnona.com
-# for local rendering only. Do not commit them to any public repo or bundle
-# them into a distributable.
+# Basemap images — gateway.webp is now bundled in the repo for one-click
+# setup. Original art belongs to VulnonaMAP (https://vulnona.com/game/map/)
+# — see README "Data sources & attribution". The fetcher script
+# (scripts/fetch_vulnona_basemap.py) is kept for re-fetching newer versions.
+# .png alternative + thumb stay ignored (only used by old import scripts).
 # ---------------------------------------------------------------------------
 web/assets/gateway.png
-web/assets/gateway.webp
 web/assets/gateway_thumb.png
 
 # ---------------------------------------------------------------------------
