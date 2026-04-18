@@ -1304,8 +1304,18 @@ class HotkeyManager:
             log.warning("hotkey registration failed: %s", e)
 
     def unregister(self) -> None:
+        # unhook_all_hotkeys() only removes hotkey combinations — it leaves
+        # on_press_key/on_release_key hooks (like our Tab listener) wired,
+        # which keeps the `keyboard` library's listener thread alive and
+        # blocks Python from exiting. unhook_all() removes BOTH and tears
+        # down the listener thread, so the frozen exe exits cleanly on
+        # close.
         try:
             keyboard.unhook_all_hotkeys()
+        except Exception:
+            pass
+        try:
+            keyboard.unhook_all()
         except Exception:
             pass
         self._handles.clear()
@@ -2098,9 +2108,26 @@ def main() -> int:
 
     # Ensure threads/hotkeys are torn down even if the closing handler
     # did not fire (e.g. hard-kill paths).
+    try:
+        if group is not None:
+            group.shutdown()
+    except Exception:
+        pass
     watcher.stop()
     hotkeys.unregister()
-    return 0
+    # Force-exit as a safety net. webview's backend + paho's network
+    # thread + the keyboard library's hook thread can all occasionally
+    # keep a reference alive past return. Daemonizing them is fragile
+    # across versions, so we just hard-exit once cleanup has had its
+    # chance. The frozen .exe user expects a close button to actually
+    # close the app, and lingering processes are the #1 usability
+    # complaint. Do this AFTER save_config so nothing is lost.
+    try:
+        save_config(api.get_config())
+    except Exception:
+        pass
+    log.info("main() complete — force-exiting")
+    os._exit(0)
 
 
 if __name__ == "__main__":
