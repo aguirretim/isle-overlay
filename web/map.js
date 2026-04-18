@@ -2034,13 +2034,22 @@
     _speciesTooltipEl = t;
     return t;
   }
-  // Local image lookup: we ship pre-fetched thumbnails in
-  // web/assets/dinos/<species>.jpg (run scripts/fetch_dino_images.py to
-  // regenerate). Lowercased species name = filename slug. Image element
-  // onerror swaps to the "no image" fallback if a species has no local file.
-  function _localSpeciesImageUrl(species) {
+  // Local image lookup: we ship pre-fetched thumbnails in both
+  // web/assets/dinos/<species>.jpg (dinos) and web/assets/food/<species>.jpg
+  // (plants). Lowercased species name = filename slug. The tooltip img
+  // element tries each in turn and swaps to the "no image" stub if
+  // neither exists.
+  function _localSpeciesImageUrls(species) {
     const slug = String(species).toLowerCase().replace(/[^a-z0-9]/g, "");
-    return `assets/dinos/${slug}.jpg`;
+    return [
+      `assets/dinos/${slug}.jpg`,
+      `assets/food/${slug}.jpg`,
+    ];
+  }
+  // Legacy single-URL accessor kept for the player/peer marker icons
+  // (those still only point into the dinos/ folder).
+  function _localSpeciesImageUrl(species) {
+    return _localSpeciesImageUrls(species)[0];
   }
   function _showSpeciesTooltip(el, e) {
     const species = el.dataset.species;
@@ -2060,15 +2069,22 @@
     } else {
       status.innerHTML = '<span class="stt-label">Status:</span><span class="stt-status-player">Player-controlled — hunt other players</span>';
     }
-    // Image from local pre-fetched assets/dinos/<slug>.jpg. If the file
-    // doesn't exist, onerror swaps to the "no image" stub so the tooltip
-    // still shows biomes + status without a broken image icon.
+    // Image: try assets/dinos/<slug>.jpg first, fall back to
+    // assets/food/<slug>.jpg (plants), then "no image" stub.
     const wrap = tip.querySelector(".stt-img-wrap");
-    const url = _localSpeciesImageUrl(species);
+    const urls = _localSpeciesImageUrls(species);
     wrap.innerHTML = '<img class="stt-img" alt="" loading="lazy">';
     const img = wrap.querySelector("img");
-    img.onerror = () => { wrap.innerHTML = '<span class="stt-img-fallback">no image</span>'; };
-    img.src = url;
+    let tried = 0;
+    img.onerror = () => {
+      tried += 1;
+      if (tried < urls.length) {
+        img.src = urls[tried];
+      } else {
+        wrap.innerHTML = '<span class="stt-img-fallback">no image</span>';
+      }
+    };
+    img.src = urls[0];
     // Position: anchor below-right of the hovered element, clamp to viewport.
     const r = el.getBoundingClientRect();
     const tw = 240, th = 200;
