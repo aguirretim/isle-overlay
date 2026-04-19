@@ -163,6 +163,7 @@ code-signing path for eliminating the SmartScreen warning entirely.
 |---|---|
 | **Ctrl+Alt+M** | Show/hide overlay window |
 | **Ctrl+Alt+R** | Recenter map on player |
+| **Ctrl+Alt+C** | Toggle compact mode (rescue if the in-UI button is unreachable) |
 | **Ctrl+Alt+↑** | Increase window opacity |
 | **Ctrl+Alt+↓** | Decrease window opacity |
 | **Shift+Click map** | Drop a Target Pin |

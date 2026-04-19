@@ -1,3 +1,25 @@
+## v1.0.10 — compact mode no longer hides its own restore button
+
+The actual cause of "user shrunk the window and can't restore" reports
+turned out to be compact mode, not the resize grip. The compact-mode
+CSS only hid 3 of the 6 non-essential top-bar buttons; `btn-attach`,
+`btn-group`, `btn-clear-loc`, and the profile chip stayed visible.
+At 340 px wide that pushed `btn-compact` (the + expand button) off the
+right edge — user could see the bar but had no UI way to restore.
+
+Two fixes:
+
+  * **CSS**: every non-essential element is now hidden in compact
+    mode. Only the drag handle, `btn-compact` (+), and `btn-close` (✕)
+    remain. Plenty of room to reach both at 340 px.
+  * **Keyboard escape**: new `Ctrl+Alt+C` global hotkey toggles
+    compact mode. Even if the in-UI button is somehow unreachable
+    (a future regression, OS rendering quirk, etc.), users can always
+    expand back to a usable window without touching config files.
+    Bound via `cfg.hotkeys.compact` (default `ctrl+alt+c`).
+
+README hotkey table updated.
+
 ## v1.0.9 — auto-rescue when the window ends up too small
 
 A user reported still hitting the unusable-tiny-window state even after

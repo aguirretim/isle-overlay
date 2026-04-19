@@ -788,13 +788,22 @@ body.compact-mode .top-bar {
   backdrop-filter: none;
 }
 
-/* Hide everything in the controls cluster EXCEPT the compact button */
+/* Hide everything in the controls cluster EXCEPT btn-compact (the +
+   expand button) and btn-close (the ✕ quit button). At 340 px wide
+   anything else pushes btn-compact off the right edge and the user
+   has no UI way to restore. Keep this list inclusive — every button
+   in the controls actions div must either be hidden here or be one
+   of the two essentials. */
 body.compact-mode .controls .ctrl.opacity,
 body.compact-mode .controls .ctrl.map-alpha,
+body.compact-mode .controls .profile-chip,
 body.compact-mode .controls .ctrl.actions #btn-layers,
+body.compact-mode .controls .ctrl.actions #btn-attach,
+body.compact-mode .controls .ctrl.actions #btn-group,
 body.compact-mode .controls .ctrl.actions #btn-recenter,
+body.compact-mode .controls .ctrl.actions #btn-clear-loc,
 body.compact-mode .controls .ctrl.actions #btn-hide {
-  display: none;
+  display: none !important;
 }
 
 /* Drag handle tightens and drops the trailing hint so the compact bar

@@ -1304,6 +1304,7 @@ class HotkeyManager:
         cfg = self._config
         toggle = cfg.get("hotkeys", {}).get("toggle", "ctrl+alt+m")
         recenter = cfg.get("hotkeys", {}).get("recenter", "ctrl+alt+r")
+        compact = cfg.get("hotkeys", {}).get("compact", "ctrl+alt+c")
 
         try:
             self._handles.append(
@@ -1321,6 +1322,13 @@ class HotkeyManager:
                 keyboard.add_hotkey(
                     "ctrl+alt+down", lambda: self._bump_opacity(-0.05), suppress=False
                 )
+            )
+            # Compact-mode toggle keyboard escape. Critical safety net for
+            # the case where the in-UI compact button has somehow gone
+            # off-screen — user can always Ctrl+Alt+C to expand back to a
+            # usable window without touching config files.
+            self._handles.append(
+                keyboard.add_hotkey(compact, self._on_compact_toggle, suppress=False)
             )
 
             # Optional: OCR the Status Report screen when Tab is pressed.
@@ -1349,9 +1357,11 @@ class HotkeyManager:
                 log.info("Tab->OCR status-report capture registered")
 
             log.info(
-                "hotkeys registered: toggle=%s recenter=%s opacity=ctrl+alt+up/down",
+                "hotkeys registered: toggle=%s recenter=%s compact=%s "
+                "opacity=ctrl+alt+up/down",
                 toggle,
                 recenter,
+                compact,
             )
             self._registered = True
         except Exception as e:
@@ -1384,6 +1394,22 @@ class HotkeyManager:
 
     def _on_recenter(self) -> None:
         self._api.request_recenter()
+
+    def _on_compact_toggle(self) -> None:
+        """Programmatically click the in-UI compact button. Triggers the
+        same JS handler as a real click, so it picks up whatever current
+        compact state is and toggles it. Works even when the button is
+        rendered off-screen — the click still fires on the DOM node."""
+        w = self._api._window()
+        if w is None:
+            return
+        try:
+            w.evaluate_js(
+                "(function(){var b=document.getElementById('btn-compact');"
+                "if(b){b.click();}})();"
+            )
+        except Exception as e:  # noqa: BLE001
+            log.debug("compact toggle js failed: %s", e)
 
     def _bump_opacity(self, delta: float) -> None:
         cur = float(self._api.get_config().get("opacity", 0.85))
