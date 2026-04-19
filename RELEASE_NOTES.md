@@ -1,3 +1,11 @@
+## v1.0.8 — revert "Taco" disambiguation
+
+v1.0.6 added "(Psittacosaurus)" everywhere "Taco" appeared. Reverting
+that — the in-game name "Taco" is enough on its own and pinning it to
+a specific species risks being wrong if Evrima later changes the AI.
+Layer-panel checkbox, Visible-Now legend, per-marker tooltip, and the
+source comment all go back to plain "Taco".
+
 ## v1.0.7 — can't shrink the window into an unrecoverable state anymore
 
 A user reported dragging the corner resize grip down to a tiny size

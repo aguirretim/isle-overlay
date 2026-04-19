@@ -50,7 +50,7 @@
    food_deer                     | #e69e5a   | D             | OFF
    food_goat                     | #c47040   | G             | OFF
    food_rabbit                   | #f0a868   | R             | OFF
-   food_taco (= Psittacosaurus)  | #d47c52   | T             | OFF
+   food_taco                     | #d47c52   | T             | OFF
    v4 FOOD — aquatic (cyan family)
    food_fish                     | #4ac5d0   | ⌘             | OFF
    food_crab                     | #5ad8c5   | K             | OFF
@@ -469,7 +469,7 @@
     air_currents: "Air Current", updrafts: "Updraft",
     roads: "Road", trails: "Trail", ditches: "Ditch", hoists: "Hoist",
     food_boar: "Boar", food_chicken: "Chicken", food_deer: "Deer",
-    food_goat: "Goat", food_rabbit: "Rabbit", food_taco: "Taco (Psittacosaurus)", food_galli: "Gallimimus",
+    food_goat: "Goat", food_rabbit: "Rabbit", food_taco: "Taco", food_galli: "Gallimimus",
     food_fish: "Fish", food_crab: "Crab", food_frog: "Frog", food_turtle: "Turtle",
     food_ash: "Ash", food_banana: "Banana", food_coconut: "Coconut",
     food_jackfruit: "Jackfruit", food_mango: "Mango", food_melon: "Melon",
@@ -555,12 +555,6 @@
     if (cat === "landmarks_underwater") return `${name} (uw)`;
     if (cat === "air_currents" && Number.isFinite(poi.angle_deg)) {
       return `${name} — ${poi.angle_deg.toFixed(0)}°`;
-    }
-    // food_taco "T" glyph is opaque to anyone who doesn't know the
-    // community nickname — spell out Psittacosaurus on hover unless the
-    // entry's name already contains it.
-    if (cat === "food_taco" && !/psittaco/i.test(name)) {
-      return `${name} — Psittacosaurus`;
     }
     if (poi.note) return `${name} (${poi.note})`;
     return name;
