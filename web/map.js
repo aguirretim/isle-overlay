@@ -2553,8 +2553,10 @@
       const dw = e.screenX - startX;
       const dh = e.screenY - startY;
       // Clamp client-side too so we don't bridge-spam out-of-range values.
-      latestW = Math.max(300, Math.min(3840, startW + dw));
-      latestH = Math.max(360, Math.min(2160, startH + dh));
+      // Floors must match overlay_app.py's JsApi.MIN_W_USER/MIN_H_USER so
+      // the grip can't drag past what Python would reject anyway.
+      latestW = Math.max(340, Math.min(3840, startW + dw));
+      latestH = Math.max(220, Math.min(2160, startH + dh));
       if (!pending) pending = requestAnimationFrame(pushResize);
     });
 
@@ -3161,7 +3163,10 @@
         });
         localStorage.setItem(PRECOMPACT_KEY, payload);
       } catch (_) {}
-      callApi("resize_window", COMPACT_W, COMPACT_H);
+      // allow_compact=true is required to bypass the user-grip floor
+      // (340x220) imposed by resize_window — without it, COMPACT_H=46
+      // gets clamped up to 220 and compact mode stops being compact.
+      callApi("resize_window", COMPACT_W, COMPACT_H, true);
     } else {
       // Restore previous size. Fall back to a reasonable default if the
       // stash is missing (first run, cleared storage, etc.).

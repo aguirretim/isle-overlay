@@ -1100,12 +1100,38 @@ class JsApi:
     def save_window_position(self, x: int, y: int, w: int, h: int) -> bool:
         return self.save_window_geometry(x, y, w, h)
 
-    def resize_window(self, w: int, h: int) -> bool:
+    # Two floors: user-grip drags must leave the window large enough
+    # that the user can grab the grip again next time (the original bug:
+    # a friend dragged the window down to ~220×40 and couldn't recover).
+    # Compact-mode programmatic shrinks bypass the user floor because
+    # they're always undoable via the visible compact-toggle button.
+    MIN_W_USER, MIN_H_USER = 340, 220
+    MIN_W_COMPACT, MIN_H_COMPACT = 300, 40
+    MAX_W, MAX_H = 3840, 2160
+
+    @classmethod
+    def _clamp_size(cls, w: int, h: int, allow_compact: bool) -> Tuple[int, int]:
+        """Apply the appropriate min/max bounds to a requested window size.
+        Class method so it can be unit-tested without spinning up pywebview."""
+        min_w = cls.MIN_W_COMPACT if allow_compact else cls.MIN_W_USER
+        min_h = cls.MIN_H_COMPACT if allow_compact else cls.MIN_H_USER
+        return (max(min_w, min(w, cls.MAX_W)),
+                max(min_h, min(h, cls.MAX_H)))
+
+    def resize_window(self, w: int, h: int, allow_compact: bool = False) -> bool:
         """Programmatic resize — called by the bottom-right corner grip
-        in the web UI. Frameless windows hide the OS resize border, so
-        we ship our own grip that drags via ``pywebview.api.resize_window``.
-        Clamps to sensible min/max so the user can't make the window so
-        small it vanishes or larger than their desktop."""
+        in the web UI and by the compact-mode toggle.
+
+        Frameless windows hide the OS resize border, so we ship our own
+        grip that drags via ``pywebview.api.resize_window``. Default
+        clamps enforce a usable floor (340×220) so the user can never
+        drag the window so small that the grip itself is unreachable.
+
+        ``allow_compact=True`` (passed by the compact-mode JS path)
+        permits the smaller toolbar-strip floor (300×40) — safe because
+        the compact-toggle button is always visible at that size and
+        clicking it restores the pre-compact dimensions.
+        """
         win = self._win
         if win is None:
             return False
@@ -1113,11 +1139,7 @@ class JsApi:
             wi, hi = int(w), int(h)
         except (TypeError, ValueError):
             return False
-        # Clamp — floors are low enough to allow compact-mode's tiny
-        # toolbar strip (~340×46) while still preventing a totally
-        # vanished window. Max is a generous 4K bound.
-        wi = max(220, min(wi, 3840))
-        hi = max(40,  min(hi, 2160))
+        wi, hi = self._clamp_size(wi, hi, bool(allow_compact))
         try:
             win.resize(wi, hi)
             return True
@@ -2154,12 +2176,23 @@ def main() -> int:
     api = JsApi(cfg)
     win_cfg = cfg.get("window", {})
 
+    # Launch-time geometry clamp. If the user closed the app while in a
+    # tiny size (corrupt config, pre-fix versions, or just compact mode),
+    # re-open at a usable size unless they were in compact mode — in
+    # which case the saved tiny size is intentional and JS will re-apply
+    # compact mode shortly after launch.
+    saved_w = int(win_cfg.get("w", 520))
+    saved_h = int(win_cfg.get("h", 620))
+    if not bool(cfg.get("compact_mode", False)):
+        saved_w = max(JsApi.MIN_W_USER, saved_w)
+        saved_h = max(JsApi.MIN_H_USER, saved_h)
+
     window = webview.create_window(
         title="Isle Overlay",
         url=_prepare_cache_busted_html(),
         js_api=api,
-        width=int(win_cfg.get("w", 520)),
-        height=int(win_cfg.get("h", 620)),
+        width=saved_w,
+        height=saved_h,
         x=win_cfg.get("x"),
         y=win_cfg.get("y"),
         resizable=True,
@@ -2170,9 +2203,11 @@ def main() -> int:
         background_color="#000000",
         text_select=False,
         zoomable=False,
-        # Floor must allow compact-mode's ~340x46 toolbar strip. Window
-        # expands back to saved size when user un-compacts.
-        min_size=(220, 40),
+        # OS-level safety net. Lower than JsApi.MIN_W/H_USER so compact
+        # mode (which calls resize_window with allow_compact=True) can
+        # still shrink to its toolbar-strip dimensions; the user-floor
+        # enforcement happens in resize_window itself.
+        min_size=(JsApi.MIN_W_COMPACT, JsApi.MIN_H_COMPACT),
     )
     api._set_window(window)
 

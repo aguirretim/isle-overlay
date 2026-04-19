@@ -1,3 +1,29 @@
+## v1.0.7 — can't shrink the window into an unrecoverable state anymore
+
+A user reported dragging the corner resize grip down to a tiny size
+and then being unable to grab anything to make the window full-size
+again. The minimum size in `resize_window` was 220×40 — well below
+the dimensions where the resize grip itself stays clickable.
+
+Two-tier floor now:
+
+  * **User-grip floor: 340×220.** Anything the user drags via the
+    bottom-right grip is clamped here. That's enough to keep the full
+    top-bar visible (so the compact-toggle stays one click away) and
+    leaves the grip itself in a clickable corner.
+  * **Compact-mode floor: 300×40.** The compact-toggle JS now passes
+    `allow_compact=true` when shrinking to the toolbar strip, so the
+    grip floor doesn't apply. Compact's own button is always visible
+    at that size, so it's always undoable.
+
+Launch-time geometry is also clamped to the user floor unless
+`compact_mode` is set in config — that means anyone with a corrupt
+saved-tiny size from a pre-fix version automatically recovers on the
+next launch.
+
+JS-side grip clamp raised to match (340×220) so the bridge never
+sees out-of-range requests. Seven new unit tests pin both floors.
+
 ## v1.0.6 — "T" markers spell out Psittacosaurus
 
 The "T" glyph on the map is `food_taco` — community slang for
