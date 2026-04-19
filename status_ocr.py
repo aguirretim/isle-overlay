@@ -27,6 +27,7 @@ import asyncio
 import io
 import logging
 import re
+import sys
 from typing import Optional, Tuple
 
 log = logging.getLogger("isle-overlay.ocr")
@@ -296,6 +297,70 @@ def _canonicalize_species(species: str) -> str:
     return species
 
 
+# --------------------------------------------------------------------- #
+# Cross-contamination guards: canonical vocabularies of foods and areas.
+#
+# OCR output can run consecutive Status Report entries together, so a
+# species walk-back occasionally grabs an area/landmark name (e.g. "Delta
+# Bay") and a biome list occasionally swallows the next entry's food name
+# (e.g. "...Grasslands, Boar, Located:..."). These two sets let us reject
+# the obvious confusions without affecting any legitimate parse.
+#
+# Conservative on purpose: we only filter on EXACT case-insensitive
+# matches against full canonical names. Substring matching would discard
+# real biomes like "Highland" that share words with food/area names.
+# --------------------------------------------------------------------- #
+
+# Every recognized food / dino / plant name (lowercase). Any biome token
+# that exactly matches one of these is treated as bled-in noise.
+_FOOD_VOCAB: set = set(AI_PREY_TO_FOOD_KEY.keys())
+_FOOD_VOCAB.update(d.lower() for d in FOOD_KEY_TO_DISPLAY.values())
+# Common player species that aren't in AI_PREY_TO_FOOD_KEY but show up in
+# Status Reports — same protection applies (these shouldn't appear in a
+# biome list either).
+_FOOD_VOCAB.update(s.lower() for s in SPECIES_NAME_FIXES.values())
+
+
+def _load_area_vocab() -> set:
+    """Lowercase set of canonical area/landmark/sanctuary/mountain names
+    from web/pois.json. Used to reject species candidates that are
+    actually area labels (the OCR walk-back from "Located:" sometimes
+    grabs a multi-word area name when entries run together).
+
+    Returns an empty set if pois.json can't be located (frozen-bundle
+    layout, dev mode without web/, or a stripped install). Empty set
+    makes the gate a safe no-op — no false rejections.
+    """
+    import json
+    from pathlib import Path
+    candidates = []
+    if hasattr(sys, "_MEIPASS"):  # PyInstaller onedir/onefile
+        candidates.append(Path(sys._MEIPASS) / "web" / "pois.json")
+    candidates.append(Path(__file__).resolve().parent / "web" / "pois.json")
+    for path in candidates:
+        try:
+            if not path.is_file():
+                continue
+            with path.open(encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            continue
+        names: set = set()
+        for cat in (
+            "areas", "sanctuaries", "landmarks_surface",
+            "landmarks_underwater", "mountains",
+        ):
+            for entry in data.get(cat, []) or []:
+                name = (entry.get("name") or "").strip()
+                if name:
+                    names.add(name.lower())
+        return names
+    return set()
+
+
+_AREA_VOCAB: set = _load_area_vocab()
+
+
 def extract_coords(text: str) -> Optional[Tuple[float, float, float]]:
     """
     Parse Lat / Long / Alt numbers out of raw OCR text. Returns
@@ -507,6 +572,13 @@ def extract_profile(text: str) -> dict:
         # Skip noise words that aren't actual species names.
         if species.lower() in ("preferred", "food", "located", "data", "report"):
             continue
+        # Vocabulary gate: if the candidate exactly matches a known
+        # area / landmark / sanctuary name (and isn't itself a known
+        # food / dino), the walk-back grabbed the wrong text — drop it.
+        sp_lc = species.lower()
+        if sp_lc in _AREA_VOCAB and sp_lc not in _FOOD_VOCAB:
+            log.debug("species rejected as area name: %r", species)
+            continue
 
         # 2) Walk forward to grab biomes until the start of the next entry.
         biome_start = lm.end()
@@ -529,6 +601,12 @@ def extract_profile(text: str) -> dict:
         for b in raw_biomes:
             b = b.strip().strip(" .,;:\n\r\t")
             if not b or len(b) < 2 or b.isdigit():
+                continue
+            # Vocabulary gate: a token that exactly matches a known food
+            # or dino name is bled-in noise from the next entry — drop
+            # it so it doesn't masquerade as a biome label.
+            if b.lower() in _FOOD_VOCAB:
+                log.debug("biome rejected as food name: %r", b)
                 continue
             biomes.append(b)
 

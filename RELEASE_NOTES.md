@@ -1,3 +1,33 @@
+## v1.0.5 — OCR no longer mixes area names with food/dino entries
+
+Fixes the parsing bug where area / landmark / sanctuary names sometimes
+ended up in the species column of the parsed Status Report, and where
+food or dino names sometimes leaked into a previous entry's biome list.
+Both happen when consecutive Status Report entries run together in the
+OCR text and the regex walk-back / biome split can't tell where one
+entry ends and the next begins.
+
+Two vocabulary gates were added:
+
+  * **Species gate** — if a candidate species name is an exact match
+    against a known area/landmark/sanctuary/mountain name from
+    `web/pois.json`, the entry is rejected as a misparsed area.
+  * **Biome gate** — if a token in a parsed biome list is an exact
+    match against a known food or dino name (from
+    `AI_PREY_TO_FOOD_KEY` + `FOOD_KEY_TO_DISPLAY` + the player species
+    fix table), it's dropped as bled-in noise from the next entry.
+
+Both gates use exact case-insensitive matches only. Substring matching
+would discard legitimate biomes like "Highland" or "Plains" that share
+words with food/area names. The biome gate filters across both AI prey
+(Boar, Deer, Crab...) and herbivore food (Mango, Brazil Nuts, Mountain
+Ash...), and the species gate covers all 24 areas + 7 sanctuaries +
+44 surface landmarks + the underwater landmarks + the mountain set.
+
+If `web/pois.json` can't be located (rare — only happens in
+extremely stripped dev installs), the area gate falls back to a no-op.
+Six new unit tests pin both the filtering and the no-regression cases.
+
 ## v1.0.4 — OCR teleports much harder to slip past
 
 The Tab→OCR coord capture used to occasionally launch the player marker
