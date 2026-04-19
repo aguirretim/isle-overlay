@@ -1201,6 +1201,7 @@ class ClipboardWatcher(threading.Thread):
         window: "webview.Window",
         poll_ms: int = 300,
         stop_event: Optional[threading.Event] = None,
+        position_callback=None,
     ) -> None:
         super().__init__(name="ClipboardWatcher", daemon=True)
         self._window = window
@@ -1210,6 +1211,10 @@ class ClipboardWatcher(threading.Thread):
         # it with an Event instance breaks ``thread.join()``.
         self._stop_event = stop_event or threading.Event()
         self._last_raw: Optional[str] = None
+        # Optional hook invoked with (x, y) every time a coord parses
+        # successfully — wired to HotkeyManager.note_position so the
+        # OCR outlier check has a ground-truth anchor to compare against.
+        self._position_callback = position_callback
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -1230,6 +1235,14 @@ class ClipboardWatcher(threading.Thread):
                 coords = parse_coords(raw) if raw else None
                 if coords is not None:
                     x, y, _z = coords
+                    # Anchor the OCR outlier check against this ground-truth
+                    # position before we even push to JS. Order matters: if
+                    # evaluate_js raises, we still want the anchor recorded.
+                    if self._position_callback is not None:
+                        try:
+                            self._position_callback(x, y)
+                        except Exception as e:  # noqa: BLE001
+                            log.debug("position callback failed: %s", e)
                     try:
                         # pywebview serializes evaluate_js calls to the
                         # webview main thread internally; safe from any
@@ -1388,7 +1401,10 @@ class HotkeyManager:
 
     _OUTLIER_MAX_DIST = 300_000.0       # ~300 m in-game; bigger than any sprint
     _OUTLIER_PER_AXIS = 250_000.0       # single-axis jump cap (catches digit slips)
-    _OUTLIER_TIME_WINDOW = 30.0         # seconds; beyond this, accept anything
+    _OUTLIER_TIME_WINDOW = 120.0        # seconds; beyond this, accept anything.
+                                        # 250k units / 120s = >2km/s — well above
+                                        # any real in-game movement, so widening
+                                        # the window doesn't dilute the cap.
     _DOUBLE_TAP_MS = 400.0              # max gap between releases for double-tap
     # Map-bounds sanity. The Gateway map calibration ranges from -607 to 509
     # (simple) on X and -505 to 607 on Y, * 1000 = unreal units. Add a fat
@@ -1427,6 +1443,23 @@ class HotkeyManager:
             return True
         dist = (dx * dx + dy * dy) ** 0.5
         return dist > self._OUTLIER_MAX_DIST
+
+    def note_position(self, x: float, y: float) -> None:
+        """Record a ground-truth position so the OCR outlier check has an
+        anchor. The clipboard watcher calls this every time it parses a
+        Copy Location string — that's the most reliable coord source we
+        have (game-supplied, never OCR'd) and using it as the anchor stops
+        consistent OCR misreads from teleporting the player dot when the
+        clipboard already knows the real position.
+
+        Tuple/float assignment is GIL-atomic in CPython, so no lock is
+        needed even though clipboard, OCR, and main threads can all call
+        this concurrently. The benign race is reading _last_pos_xy paired
+        with the previous _last_pos_t — the only effect is one outlier
+        check uses an off-by-one age, which the wide time window absorbs.
+        """
+        self._last_pos_xy = (x, y)
+        self._last_pos_t = time.monotonic()
 
     def _on_tab_status(self, event) -> None:  # keyboard.KeyboardEvent
         # Filter Windows key-auto-repeat: in The Isle the user holds Tab
@@ -1564,8 +1597,15 @@ class HotkeyManager:
                         dist, now_s - self._last_pos_t, px, py, x, y,
                     )
                     return
-                self._last_pos_xy = (x, y)
-                self._last_pos_t = now_s
+                # Diagnostic: log delta from anchor on accept so post-mortem
+                # analysis of debug.log can spot near-misses.
+                if self._last_pos_xy is not None:
+                    px, py = self._last_pos_xy
+                    log.info(
+                        "OCR accepted: delta=(%.0f, %.0f) age=%.1fs from anchor",
+                        abs(x - px), abs(y - py), now_s - self._last_pos_t,
+                    )
+                self.note_position(x, y)
                 # Push through the same path clipboard updates use.
                 w = self._api._window()
                 if w is not None:
@@ -2138,8 +2178,12 @@ def main() -> int:
 
     poll_ms = int(cfg.get("clipboard", {}).get("poll_ms", 300))
     autostart = bool(cfg.get("clipboard", {}).get("autostart", True))
-    watcher = ClipboardWatcher(window, poll_ms=poll_ms)
+    # Build hotkeys first so the watcher can hand parsed clipboard coords
+    # back to it as outlier-check anchors via position_callback.
     hotkeys = HotkeyManager(api, cfg)
+    watcher = ClipboardWatcher(
+        window, poll_ms=poll_ms, position_callback=hotkeys.note_position,
+    )
 
     # Group sync — if paho-mqtt is unavailable, the manager just no-ops.
     group = GroupSyncManager(api)

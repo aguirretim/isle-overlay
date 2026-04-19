@@ -1,3 +1,35 @@
+## v1.0.4 — OCR teleports much harder to slip past
+
+The Tab→OCR coord capture used to occasionally launch the player marker
+across the map when Windows.Media.Ocr misread a digit on the Status
+Report. The "two-sample agreement" guard catches OCR results that *flap*
+between two captures, but the same image OCR'd twice almost always
+produces the *same* misread — so a consistent error sailed straight
+through both samples. And the per-axis outlier check anchored against
+the last accepted OCR position, which was None on the first Tab of a
+session and reset after 30 seconds of inactivity.
+
+Two changes:
+
+1. **Clipboard now anchors the OCR outlier check.** Every Copy Location
+   the user makes (game-supplied, never OCR'd, ground truth) now feeds
+   the outlier anchor as well as the player marker. Any OCR result that
+   implies a >250k unreal-unit jump on either axis from a recent
+   clipboard read is now rejected as a misread. Previously the outlier
+   check only knew about previous OCR results, so a clipboard-only
+   user got zero protection.
+
+2. **Anchor freshness window extended 30s → 120s.** The per-axis cap
+   (250k units / 2 minutes ≈ 2 km/s) is still well above any in-game
+   movement speed, so widening the window doesn't dilute the check —
+   it just keeps the anchor live for normal play patterns where Tab
+   and Copy Location can be 60-90 seconds apart.
+
+Net effect for users who use Copy Location even occasionally: random
+across-map teleports from Tab→OCR should drop close to zero. Accepted
+OCR coords now also log their delta from the anchor in `debug.log` so
+near-misses are diagnosable post-hoc.
+
 ## v1.0.3 — opacity slider can't lock itself away anymore
 
 Fixes a UX self-lockout: pulling the window-opacity slider all the way
