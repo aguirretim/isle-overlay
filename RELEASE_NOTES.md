@@ -1,3 +1,20 @@
+## v1.0.6 — "T" markers spell out Psittacosaurus
+
+The "T" glyph on the map is `food_taco` — community slang for
+Psittacosaurus, the small parrot-beaked herbivore. Anyone who hadn't
+heard the nickname before had no way to know what those markers were.
+
+Three label tweaks make it self-explanatory:
+
+  * Layer panel checkbox now reads "Taco (Psittacosaurus)" instead of
+    just "Taco", with a hover-title that explains the nickname.
+  * The Visible-Now legend chip uses the same expanded label.
+  * Hovering any individual "T" marker on the map appends
+    "— Psittacosaurus" to the tooltip (e.g. "Taco 7 — Psittacosaurus").
+
+The actual symbol stays "T" — keeping the consistent single-letter
+abbreviation scheme the other AI prey markers (B/C/D/G/R/g) use.
+
 ## v1.0.5 — OCR no longer mixes area names with food/dino entries
 
 Fixes the parsing bug where area / landmark / sanctuary names sometimes
