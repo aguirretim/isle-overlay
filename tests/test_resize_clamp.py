@@ -58,3 +58,48 @@ def test_user_floor_keeps_compact_button_clickable():
     be tall enough to render the top-bar (~46px) plus a clickable area
     around the resize grip."""
     assert JsApi.MIN_H_USER >= 46 + 32  # toolbar + grip target
+
+
+def _launch_clamp(saved_w: int, saved_h: int, in_compact: bool):
+    """Reproduce overlay_app.py's launch-time geometry clamp logic
+    so the per-mode behavior is unit-testable without spinning up
+    pywebview. Mirrors the snippet inside main()'s create_window block."""
+    out_w = max(JsApi.MIN_W_USER, int(saved_w))
+    out_h = int(saved_h)
+    if in_compact:
+        out_h = max(JsApi.MIN_H_COMPACT, out_h)
+    else:
+        out_h = max(JsApi.MIN_H_USER, out_h)
+    return out_w, out_h
+
+
+def test_launch_clamp_normal_mode_floors_both_axes():
+    """A pre-fix saved tiny size in non-compact mode is lifted to user
+    floor on next launch."""
+    w, h = _launch_clamp(220, 40, in_compact=False)
+    assert w == JsApi.MIN_W_USER
+    assert h == JsApi.MIN_H_USER
+
+
+def test_launch_clamp_compact_mode_keeps_short_height():
+    """A legitimate compact-state save (340x46) survives the clamp so
+    the user re-opens in their chosen compact mode."""
+    w, h = _launch_clamp(340, 46, in_compact=True)
+    assert w == 340  # at the user width floor — unchanged
+    assert h == 46   # below user height but above compact height — unchanged
+
+
+def test_launch_clamp_compact_mode_still_floors_width():
+    """The friend's bug: compact_mode=true AND a corrupt tiny width must
+    NOT bypass the width floor — that left them sub-compact-floor with
+    no visible compact button to click. Width is now always clamped."""
+    w, h = _launch_clamp(120, 46, in_compact=True)
+    assert w == JsApi.MIN_W_USER  # forced up even though compact_mode=true
+    assert h == 46                # height still respects the compact floor
+
+
+def test_launch_clamp_normal_mode_keeps_large_size():
+    """A normal saved size passes through untouched in non-compact mode."""
+    w, h = _launch_clamp(800, 600, in_compact=False)
+    assert w == 800
+    assert h == 600

@@ -2176,15 +2176,17 @@ def main() -> int:
     api = JsApi(cfg)
     win_cfg = cfg.get("window", {})
 
-    # Launch-time geometry clamp. If the user closed the app while in a
-    # tiny size (corrupt config, pre-fix versions, or just compact mode),
-    # re-open at a usable size unless they were in compact mode — in
-    # which case the saved tiny size is intentional and JS will re-apply
-    # compact mode shortly after launch.
-    saved_w = int(win_cfg.get("w", 520))
+    # Launch-time geometry clamp. v1.0.7 only clamped when not in compact
+    # mode, but a pre-v1.0.7 user with both compact_mode=true AND a too-
+    # small saved width could still open below compact's own floor and
+    # have no visible compact button to click for restore. Width is now
+    # always clamped to the user floor; height is clamped to the per-mode
+    # floor so a legitimate compact start still opens at 340x46.
+    saved_w = max(JsApi.MIN_W_USER, int(win_cfg.get("w", 520)))
     saved_h = int(win_cfg.get("h", 620))
-    if not bool(cfg.get("compact_mode", False)):
-        saved_w = max(JsApi.MIN_W_USER, saved_w)
+    if bool(cfg.get("compact_mode", False)):
+        saved_h = max(JsApi.MIN_H_COMPACT, saved_h)
+    else:
         saved_h = max(JsApi.MIN_H_USER, saved_h)
 
     window = webview.create_window(

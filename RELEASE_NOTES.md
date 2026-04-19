@@ -1,3 +1,31 @@
+## v1.0.9 — auto-rescue when the window ends up too small
+
+A user reported still hitting the unusable-tiny-window state even after
+v1.0.7. Two layers added:
+
+  * **Launch clamp now always enforces width.** v1.0.7 bypassed the
+    launch clamp when `compact_mode=true` so a legitimate compact
+    start could re-open at 340x46 — but a pre-v1.0.7 user with a
+    corrupt saved width AND `compact_mode=true` could still open
+    sub-compact-floor with no visible compact button to click for
+    restore. Width is now always clamped to the user floor (340);
+    height is per-mode (compact-floor in compact, user-floor otherwise).
+
+  * **JS detect-and-correct rescue.** A new `wireSizeRescue()` runs
+    once 700ms after page load and re-runs on every resize event
+    (debounced). If the window is below the safe minimum AND the user
+    is not mid-grip-drag, it forces a resize back to the appropriate
+    floor. In compact mode it snaps up to 340x46; in normal mode it
+    expands to a known-good 520x620 default. Diagnostic line written
+    to debug.log so post-mortem analysis can spot what triggered the
+    rescue.
+
+Either layer alone fixes the friend's case; together they cover any
+path that ever produces a sub-floor window — current bugs, future
+bugs, and the corrupt-saved-state from older versions.
+
+Four new unit tests pin the launch clamp's per-mode behavior.
+
 ## v1.0.8 — revert "Taco" disambiguation
 
 v1.0.6 added "(Psittacosaurus)" everywhere "Taco" appeared. Reverting

@@ -2508,6 +2508,75 @@
   }
 
   /**
+   * Detect-and-correct rescue for an unusably small window. Defense in
+   * depth on top of the resize_window/grip floors — any path that ever
+   * leaves the window below a usable size (corrupt config from an old
+   * version, weird OS interaction, snap layouts, etc.) gets auto-
+   * expanded so the user can always reach the controls again.
+   *
+   * Skips:
+   *   - while the user is mid-grip-drag (body.classList "resizing")
+   *   - when in legitimate compact mode AND the window is at/above the
+   *     compact floor (340x46) — that's an intentional small state
+   *
+   * Otherwise: in compact mode below the compact floor → snap up to
+   * the compact floor; out of compact mode below the user floor →
+   * expand to a known-good default. Fires once on load (after layout
+   * settles) and on every subsequent resize event (debounced).
+   */
+  // Must match overlay_app.py JsApi.MIN_W_USER / MIN_H_USER and the
+  // compact-mode dimensions COMPACT_W / COMPACT_H above.
+  const RESCUE_MIN_W_USER    = 340;
+  const RESCUE_MIN_H_USER    = 220;
+  const RESCUE_MIN_W_COMPACT = 340;
+  const RESCUE_MIN_H_COMPACT = 46;
+  const RESCUE_DEFAULT_W     = 520;
+  const RESCUE_DEFAULT_H     = 620;
+
+  function rescueIfTooSmall(reason) {
+    if (document.body.classList.contains("resizing")) return;
+    // Use outerWidth/outerHeight when available — they report the OS
+    // window size, which is what the Python-side floor compares against.
+    // innerWidth/Height is smaller by WebView2's internal chrome (~16x40
+    // px on a frameless window) which would cause false-positive rescues.
+    const w = (window.outerWidth  > 0) ? window.outerWidth  : window.innerWidth  + 16;
+    const h = (window.outerHeight > 0) ? window.outerHeight : window.innerHeight + 40;
+    const inCompact = document.body.classList.contains("compact-mode");
+    if (inCompact) {
+      if (w >= RESCUE_MIN_W_COMPACT && h >= RESCUE_MIN_H_COMPACT) return;
+      const targetW = Math.max(w, RESCUE_MIN_W_COMPACT);
+      const targetH = Math.max(h, RESCUE_MIN_H_COMPACT);
+      try { callApi("resize_window", targetW, targetH, true); } catch (_) {}
+      jsLog("warn",
+            `[rescue] compact too small ${w}x${h} -> ` +
+            `${targetW}x${targetH} (${reason})`);
+      return;
+    }
+    if (w >= RESCUE_MIN_W_USER && h >= RESCUE_MIN_H_USER) return;
+    const targetW = Math.max(w, RESCUE_DEFAULT_W);
+    const targetH = Math.max(h, RESCUE_DEFAULT_H);
+    try { callApi("resize_window", targetW, targetH); } catch (_) {}
+    jsLog("warn",
+          `[rescue] window too small ${w}x${h} -> ` +
+          `${targetW}x${targetH} (${reason})`);
+  }
+
+  function wireSizeRescue() {
+    // One-shot post-load — give the layout 700ms to settle so we don't
+    // race compact-mode restoration or pywebview's own min_size apply.
+    setTimeout(() => rescueIfTooSmall("post-load"), 700);
+
+    // Continuous: any resize that leaves us too small triggers rescue.
+    // Debounced so a fast drag doesn't spam the bridge, and skipped
+    // entirely while the user is mid-drag (handled inside rescueIfTooSmall).
+    let rescueTimer = null;
+    window.addEventListener("resize", () => {
+      if (rescueTimer) clearTimeout(rescueTimer);
+      rescueTimer = setTimeout(() => rescueIfTooSmall("post-resize"), 250);
+    });
+  }
+
+  /**
    * Bottom-right corner resize grip. pywebview's frameless windows hide
    * the OS resize border, so we drag the grip and call
    * pywebview.api.resize_window(w, h) on each move. Throttled to ~60 Hz
@@ -3226,6 +3295,7 @@
     wireUi();
     wireLegend();
     wireResizeGrip();
+    wireSizeRescue();
     loadPois();
     setTimeout(() => map.invalidateSize(), 50);
   });
