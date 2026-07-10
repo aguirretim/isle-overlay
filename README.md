@@ -5,6 +5,10 @@ Tracks your in-game position via the "Copy Location" clipboard hook and renders
 it on a self-hosted Leaflet map with ~950 POIs, hot-pink breadcrumb trail,
 GPS-style heading arrow, and Vulnona-sourced coordinate calibration.
 
+![Isle Overlay showing the Gateway map with area labels, sanctuary/migration zones, and POI markers](docs/screenshot.png)
+
+*The Gateway basemap with region labels, sanctuary circles, migration zones, and POI markers rendered over the top-bar controls (opacity/map-alpha sliders, layer menu, attach/recenter) and live status strip.*
+
 > **Out-of-process by design.** No DLL injection, no `SetParent`, no DirectX
 > hooks — everything is observable-equivalent to an external window that reads
 > the clipboard and renders a webview. Architecturally identical to the
